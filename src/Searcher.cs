@@ -117,8 +117,8 @@ sealed unsafe partial class Searcher
             {
                 // Reserve one page beyond the file so there is always room for a sentinel and SIMD overreads.
                 mapped = (nint)((size + 2 * 16384 - 1) & ~16383L);
-                byte* r = (byte*)Native.mmap(null, mapped, 3, 0x1002, -1, 0);
-                if ((nint)r == -1 || (nint)Native.mmap(r, (nint)size, 3, 0x12, fd, 0) == -1) { Fail(fd, name); return; }
+                byte* r = (byte*)Native.mmap(null, mapped, 3, Native.MAP_PRIVATE | Native.MAP_ANON, -1, 0);
+                if ((nint)r == -1 || (nint)Native.mmap(r, (nint)size, 3, Native.MAP_PRIVATE | Native.MAP_FIXED, fd, 0) == -1) { Fail(fd, name); return; }
                 data = r; len = (nint)size;
             }
             else

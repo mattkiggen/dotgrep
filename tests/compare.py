@@ -7,6 +7,7 @@ import itertools, json, os, random, subprocess, sys, tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
+RG = ["rg", "--no-config", "--no-mmap"]     # as on macOS: memory maps change how rg treats binary files
 CG = os.path.join(HERE, "..", "dist", "dg")
 
 def write(root, name, data):
@@ -70,7 +71,10 @@ def canon(out, blocks):
 
 def check(args):
     cwd, a, stdin, ordered = args
-    r, c = run(["rg", "--no-config"] + a, cwd, stdin), run([CG] + a, cwd, stdin)
+    # What rg prints for a binary file depends on the files its thread read before, as long lines leave it a bigger buffer.
+    # With one thread that follows the directory order, which differs between systems, so fix the order.
+    rg = RG + (["--sort=path"] if "-j1" in a else [])
+    r, c = run(rg + a, cwd, stdin), run([CG] + a, cwd, stdin)
     ctx = any(x[:2] in ("-A", "-B", "-C") for x in a)
     js = "--json" in a and not {"-c", "--files", "--no-json"} & set(a)   # those override --json
     if js: r, c = [(x, b"\n".join(canon_json(y, ctx))) for x, y in (r, c)]; ordered = True
@@ -78,7 +82,7 @@ def check(args):
     # ripgrep's cut-off inside binary files depends on which files a thread searched before, so its output can vary.
     # Only rg is re-run: any instability in dotgrep must still show up as a failure.
     for _ in range(0 if same else 40):
-        r2 = run(["rg", "--no-config"] + a, cwd, stdin)
+        r2 = run(rg + a, cwd, stdin)
         if js: r2 = (r2[0], b"\n".join(canon_json(r2[1], ctx)))
         if r2 != r and r2[0] == c[0] and (r2[1] == c[1] if ordered else canon(r2[1], ctx) == canon(c[1], ctx)): return None
     if same: return None
