@@ -102,10 +102,11 @@ sealed unsafe class Searcher
         nint mapped = 0;
         if (len == cap)
         {
+            if (o.Mode is Mode.FilesWith or Mode.Quiet && HeadMatches(len)) { Native.close(fd); sink.Matched = true; if (o.Mode == Mode.Quiet) sink.Stop = true; else { NameLine(name); Flush(); } return; }
             Native.Stat(fd, out int type, out long size);
             bool binary = walked && !o.Text && new ReadOnlySpan<byte>(buf, (int)Math.Min(len, First)).IndexOf((byte)0) >= 0;
             if (binary) { }
-            else if (type == Native.S_IFREG && size > MapAt && size > cap)
+            else if (type == Native.S_IFREG && size > (o.Mode is Mode.FilesWith or Mode.Quiet ? First : MapAt) && size > cap)
             {
                 // Reserve one page beyond the file so there is always room for a sentinel and SIMD overreads.
                 mapped = (nint)((size + 2 * 16384 - 1) & ~16383L);
@@ -132,6 +133,20 @@ sealed unsafe class Searcher
         if (mapped != 0) Native.munmap(data, mapped);
         if (cap > 1 << 25) { NativeMemory.Free(buf); cap = First; buf = (byte*)NativeMemory.Alloc((nuint)(cap + Pad)); }
     }
+
+    /// Lets -l and -q finish without looking past the first buffer of a large file. Only ever a shortcut:
+    /// files with a byte order mark or NULs take the normal path.
+    bool HeadMatches(nint len)
+    {
+        var head = new ReadOnlySpan<byte>(buf, (int)Math.Min(len, First));
+        int nl = head.LastIndexOf((byte)'\n');
+        if (nl < 0 || o.Max == 0 || head[0] >= 0xEF) return false;
+        m!.Reset();
+        hitValid = false;
+        return Next(buf, buf + nl + 1, out _, out _) && head.IndexOf((byte)0) < 0;
+    }
+
+    void Flush() { if (Out.Len > 0 && (!sink.Batch || Out.Len > 1 << 16)) sink.Flush(Out); }
 
     void Fail(int fd, ReadOnlySpan<byte> name)
     {
@@ -241,7 +256,7 @@ sealed unsafe class Searcher
 
         if (len > 0 && o.Max > 0 && Next(p, end, out byte* ls, out byte* le))
         {
-            if (!o.Text && nul < 0 && (nul = IndexOfNul(p, end)) >= 0 && walked)
+            if (!o.Text && nul < 0 && (nul = IndexOfNul(p, NulHorizon(p, end, le))) >= 0 && walked)
             {
                 end = p + Clean(p, nul);
                 if (ls >= end) goto done;
@@ -255,14 +270,26 @@ sealed unsafe class Searcher
         }
     done:
         if (o.Mode == Mode.FilesWithout && hits == 0 && walked && !o.Text && nul < 0) nul = IndexOfNul(p, end);
-        if (o.Mode == Mode.FilesWithout) { if (hits == 0 && !(walked && nul >= 0)) { NameLine(name); sink.Matched = true; } }
+        if (o.Mode == Mode.FilesWithout) { if (hits == 0) { if (!walked || nul < 0) NameLine(name); sink.Matched = true; } }
         else if (hits > 0)
         {
             sink.Matched = true;
             if (o.Mode == Mode.FilesWith) NameLine(name);
             else if (o.Mode == Mode.Count) CountLine(name, hits);
         }
-        if (Out.Len > 0 && (!sink.Batch || Out.Len > 1 << 16)) sink.Flush(Out);
+        Flush();
+    }
+
+    /// How far a NUL can still affect the output. Modes that stop early need not scan the rest of the file.
+    byte* NulHorizon(byte* p, byte* end, byte* le)
+    {
+        if (o.Mode is Mode.Count || (o.Mode is Mode.Lines && (o.Max == long.MaxValue || o.After > 0))) return end;
+        if (o.Mode is Mode.Lines)
+            for (long k = 1; k < o.Max; k++) if (!Next(le + 1, end, out _, out le)) return end;
+        hitValid = false;
+        // Clean() works in buffers of at most 64 KiB or twice the longest line seen.
+        nint reach = 2 * (nint)(le - p) + (1 << 16);
+        return end - le <= reach ? end : le + reach;
     }
 
     void CountLine(ReadOnlySpan<byte> name, long hits)

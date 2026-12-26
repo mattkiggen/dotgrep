@@ -6,7 +6,7 @@ import itertools, os, random, subprocess, sys, tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
-CG = os.path.join(HERE, "..", "dist", "cgrep")
+CG = os.path.join(HERE, "..", "dist", "cg")
 
 def write(root, name, data):
     p = os.path.join(root, name); os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -80,6 +80,15 @@ def main():
             for f in ([], ["-n"], ["-c"], ["-o", "-n"], ["-v", "-n"], ["-in"]): jobs.append((t, f + ["-e", p, "big.txt.split"], None, True))
             for f in ([], ["-n"], ["-o"], ["-C2"]): jobs.append((t, f + ["-e", p, "bulk.txt"], None, True))
             jobs.append((t, ["-n", "-e", p], open(f"{t}/crlf.txt", "rb").read(), True))
+        r = random.Random(3)
+        filler = ["".join(r.choice("abcdefghijklmnop_") for _ in range(r.randint(5, 9))) for _ in range(150)]
+        lists = ["|".join(filler + ["return", "sherlock", "err_io"]), "|".join("zq" + x for x in filler) + "|foo_bar", "|".join(x[:4] for x in filler) + "|kelvin|foob", "|".join(x[:3] for x in filler) + "|bar"]
+        for p in lists:
+            for f in FLAGS: jobs.append((t, f + ["-e", p, "-g", "!*.split"], None, False))
+            for f in ([], ["-in"], ["-o", "-n"], ["-c"], ["-j1", "-n"]): jobs.append((t, f + ["-e", p, "big.txt.split"], None, True))
+        for a in (["-l", "foo"], ["-q", "foo"], ["-l", "zzz"], ["-l", "-v", "foo"], ["-l", "."], ["--files-without-match", "foo"], ["-m1", "foo"], ["-m1", "-n", "zzz"]):
+            for path in ("bin/late.bin", "bin/early.bin", "bin/nomatch.bin", "big.txt.split", "long.txt"): jobs.append((t, a + [path], None, True))
+            jobs.append((t, a + ["bin"], None, False))
         for w in WALK:
             jobs += [(t, w + ["--files"], None, False), (t, w + ["foo"], None, False), (f"{t}/sub", w + ["--files"], None, False), (t, w + ["--files", "sub", "./nest"], None, False), (t, w + ["foo", "./"], None, False)]
         for a in (["foo", "bin/early.bin"], ["foo", "bin/late.bin"], ["-c", "foo", "bin/late.bin"], ["foo", "nope.txt"], ["("], ["foo", "nonl.txt", "crlf.txt"], ["--heading", "-n", "foo", "nonl.txt", "crlf.txt"], ["foo", "link.txt"], ["-e", "foo", "-e", "bar", "-n", "nonl.txt"], ["-v", "foo", "empty.txt"], ["-H", "foo", "nonl.txt"], ["-ln", "foo", "nonl.txt"]):
@@ -87,8 +96,8 @@ def main():
         if len(sys.argv) > 1:
             for p in ["NSString", "kCF", r"\w+_t\b", "copyright", r"^#define\s+\w+", r"[A-Z]{5,}", "é"]:
                 for f in (["-n"], ["-ic"], ["-l"], ["-wn"], ["-on"]): jobs.append((os.path.abspath(sys.argv[1]), f + ["-e", p], None, False))
-        # Accepted differences: rg exits 2 when filters leave no files; rg's empty matches at an unterminated EOF are odd.
-        known = lambda j: j[1] == ["-g", "d1/", "foo"] or (any(x.startswith("-") and x.endswith("o") for x in j[1]) and any(p in j[1] for p in ("$", "x*", "(a|b|foo)*", "^$")))
+        # Accepted differences: rg exits 2 when filters leave no files; rg treats NUL as a line break in named files; rg's empty matches at an unterminated EOF are odd.
+        known = lambda j: j[1] in (["-g", "d1/", "foo"], ["-l", "-v", "foo", "bin/early.bin"]) or (any(x.startswith("-") and x.endswith("o") for x in j[1]) and any(p in j[1] for p in ("$", "x*", "(a|b|foo)*", "^$")))
         with ThreadPoolExecutor(6) as ex: res = [(j, x) for j, x in zip(jobs, ex.map(check, jobs)) if x]
         bad = [x for j, x in res if not known(j)]
         if len(res) > len(bad): print(f"{len(res) - len(bad)} known difference(s)")

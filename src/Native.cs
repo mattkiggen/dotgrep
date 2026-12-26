@@ -93,7 +93,7 @@ static unsafe class Native
     }
 
     public static void Error(string msg) =>
-        WriteAll(2, System.Text.Encoding.UTF8.GetBytes("cgrep: " + msg + "\n"));
+        WriteAll(2, System.Text.Encoding.UTF8.GetBytes("cg: " + msg + "\n"));
 
     public static void RaiseFdLimit()
     {

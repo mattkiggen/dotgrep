@@ -5,11 +5,15 @@ Runs alternate between the tools (order flips each round) so drift hits both equ
 time, min, and CPU time. Output goes to a pipe-free sink file, and match counts are compared as a sanity check."""
 import os, statistics as st, subprocess, sys, time, json
 H = os.path.dirname(os.path.abspath(__file__)); D = H + "/data"
-CG = os.environ.get("CGREP", H + "/../dist/cgrep")
+CG = os.environ.get("CGREP", H + "/../dist/cg")
 runs = 15
 a = sys.argv[1:]
 if a[:1] == ["-r"]: runs = int(a[1]); a = a[2:]
 T, B = "sdk", "big.txt"
+import random
+_r = random.Random(1)
+SAME = "|".join("zq" + "".join(_r.choice("abcdefghij") for _ in range(6)) for _ in range(100))
+WORDS = "|".join("".join(_r.choice("eeeaaiotnnsrrlcdupmhg") for _ in range(_r.randint(6, 11))) for _ in range(100))
 CASES = [
  ("startup: 1 tiny file", ["-n", "foo", "tiny.txt"]),
  ("tree: literal, few hits", ["-n", "NSMutableURLRequest", T]),
@@ -29,6 +33,12 @@ CASES = [
  ("1GB: regex, no literal", ["-n", r"[A-Z]{4}\d{5}", B]),
  ("1GB: many hits", ["-n", "the", B]),
  ("1GB: count", ["-c", "the", B]),
+ ("1GB: -l, early match", ["-l", "the", B]),
+ ("1GB: 100 words", ["-n", WORDS, B]),
+ ("1GB: 100 words, shared prefix", ["-n", SAME, B]),
+ ("1GB, 1 thread: 100 words", ["-j1", "-n", WORDS, B]),
+ ("1GB, 1 thread: 100 words, prefix", ["-j1", "-n", SAME, B]),
+ ("tree: 100 words", ["-n", WORDS, T]),
  ("1GB, 1 thread: literal", ["-j1", "-n", "NSMutableURLRequest", B]),
  ("1GB, 1 thread: literal -i", ["-j1", "-n", "-i", "mutableurlrequest", B]),
  ("1GB, 1 thread: alternation", ["-j1", "-n", "EXC_BAD_ACCESS|KERN_FAILURE|SIGKILL|ENOTCONN", B]),

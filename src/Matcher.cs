@@ -8,13 +8,14 @@ sealed class Pattern
     public readonly LiteralPlan Plan;
     Nfa? reverse;
     public Nfa Reverse { get { lock (this) return reverse ??= new Nfa(Root, true); } }
-    public Pattern(Node root) { Root = root; Nfa = new Nfa(root, false); Plan = LiteralPlan.Build(root); }
+    public readonly LiteralFinder? Finder;   // immutable, so threads share it
+    public Pattern(Node root) { Root = root; Nfa = new Nfa(root, false); Plan = LiteralPlan.Build(root); if (Plan.Lits != null) Finder = LiteralFinder.Create(Plan); }
 }
 
 /// Per-thread matching state. Every buffer passed in starts at a line start and ends with '\n'.
 sealed unsafe class Matcher(Pattern pat)
 {
-    readonly LiteralFinder? lits = pat.Plan.Lits != null ? new LiteralFinder(pat.Plan.Lits, pat.Plan.Ci) : null;
+    readonly LiteralFinder? lits = pat.Finder;
     readonly bool pure = pat.Plan.Pure;
     Dfa? line, fwd, rev;
     PikeVm? pike;

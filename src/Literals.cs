@@ -9,6 +9,7 @@ namespace CGrep;
 /// Finds a small set of literals, one of which must appear in any matching line.
 sealed class LiteralPlan
 {
+    const int MaxLits = 1000;
     public List<byte[]>? Lits;
     public bool Ci;     // literals are lower-case, compare ASCII case-insensitively
     public bool Pure;   // a literal hit *is* a match, no regex verification needed
@@ -33,9 +34,10 @@ sealed class LiteralPlan
             // A literal containing another one is redundant for "does this line match".
             var l = p.Lits.OrderBy(x => x.Length).ToList();
             var keep = new List<byte[]>();
-            foreach (var x in l) if (!keep.Exists(k => x.AsSpan().IndexOf(k) >= 0)) keep.Add(x);
+            if (l.Count > 100) keep = l; // quadratic, and only an optimisation
+            else foreach (var x in l) if (!keep.Exists(k => x.AsSpan().IndexOf(k) >= 0)) keep.Add(x);
             p.Lits = keep;
-            if (keep.Count > 1 && (keep.Count > 64 || keep[0].Length < 2)) { p.Lits = null; p.Pure = false; }
+            if (keep.Count > 1 && (keep.Count > MaxLits || keep[0].Length < 2)) { p.Lits = null; p.Pure = false; }
         }
         return p;
     }
@@ -93,9 +95,9 @@ sealed class LiteralPlan
                 foreach (var x in a.Items)
                 {
                     var (e, b) = Extract(x);
-                    if (e == null || (ex != null && ex.Count + e.Count > 128)) ex = null; else ex?.AddRange(e);
+                    if (e == null || (ex != null && ex.Count + e.Count > MaxLits)) ex = null; else ex?.AddRange(e);
                     var bb = Better(e, b);
-                    if (bb == null || (req != null && req.Count + bb.Count > 128)) req = null; else req?.AddRange(bb);
+                    if (bb == null || (req != null && req.Count + bb.Count > MaxLits)) req = null; else req?.AddRange(bb);
                 }
                 return (ex, req);
             case RepeatNode r:
@@ -190,6 +192,104 @@ sealed unsafe class LiteralFinder
         for (int b = 0; b < 8; b++) buckets[b] = g[b].ToArray();
     }
 
+    /// Null if no available strategy beats running the DFA over everything.
+    public static LiteralFinder? Create(LiteralPlan p)
+    {
+        // A shared, unusual prefix is cheaper to look for than the whole set; the regex then confirms each hit.
+        if (p.Lits!.Count > 8)
+        {
+            var a = p.Lits[0];
+            int n = p.Lits.Min(x => x.AsSpan().CommonPrefixLength(a));
+            if (n >= 2 && a.Take(n).Max(Rarity) >= 50) { p.Pure = false; return new LiteralFinder([a[..n]], p.Ci); }
+        }
+        var f = new LiteralFinder(p.Lits!, p.Ci);
+        if (!f.teddy || f.FalseHits() < 0.02) return f;
+        int min = p.Lits!.Min(x => x.Length);
+        if (min >= 4) { f.BuildSampler(min); return f; }
+        return p.Lits!.Count <= 64 ? f : null;
+    }
+
+    /// Rough chance that a position in ordinary text passes the Teddy masks without being a match.
+    double FalseHits()
+    {
+        double norm = 0, total = 0;
+        double W(int b) => 1.0 / (Rarity((byte)b) + 8);
+        for (int b = 0; b < 256; b++) norm += W(b);
+        for (int k = 0; k < 8; k++)
+        {
+            if (buckets[k].Length == 0) continue;
+            double all = 1;
+            for (int p = 0; p < fp; p++)
+            {
+                double s = 0;
+                for (int b = 0; b < 256; b++) if ((lo[p].GetElement(b & 15) & hi[p].GetElement(b >> 4) & 1 << k) != 0) s += W(b);
+                all *= s / norm;
+            }
+            total += all;
+        }
+        return total;
+    }
+
+    // ---- Block sampling, for large sets ----
+    // Any occurrence of a literal of length >= min fully contains a 3-byte block starting at some multiple of
+    // stride = min - 2. Checking only those positions needs one table lookup every few bytes, all independent.
+
+    int stride;
+    byte[]? sampled;                    // nonzero if some literal contains a block with this hash
+    int[] first = [], entries = [];     // per hash: linked (literal, offset, next) triples
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static uint Hash(uint x, uint fold) => ((x | fold) << 8) * 0x9E3779B1u >> 16;
+
+    void BuildSampler(int min)
+    {
+        stride = min - 2;
+        sampled = new byte[1 << 16];
+        first = new int[1 << 16];
+        first.AsSpan().Fill(-1);
+        uint fold = ci ? 0x202020u : 0;
+        var e = new List<int>();
+        for (int l = 0; l < lits.Length; l++)
+            for (int at = 0; at < stride; at++) // the sampled position nearest the start is always within one stride
+            {
+                var x = lits[l];
+                uint h = Hash((uint)(x[at] | x[at + 1] << 8 | x[at + 2] << 16), fold);
+                sampled[h] = 1;
+                e.Add(l); e.Add(at); e.Add(first[h]);
+                first[h] = e.Count - 3;
+            }
+        entries = e.ToArray();
+    }
+
+    byte* Sample(byte* p, byte* end)
+    {
+        uint fold = ci ? 0x202020u : 0;
+        nint k = stride;
+        fixed (byte* t = sampled)
+        {
+            byte* q = p;
+            while (q < end)
+            {
+                if (end - q > 4 * k)
+                {
+                    if ((t[Hash(*(uint*)q, fold)] | t[Hash(*(uint*)(q + k), fold)] | t[Hash(*(uint*)(q + 2 * k), fold)] | t[Hash(*(uint*)(q + 3 * k), fold)]) == 0) { q += 4 * k; continue; }
+                }
+                for (int i = 0; i < 4 && q < end; i++, q += k)
+                {
+                    uint h = Hash(*(uint*)q, fold);
+                    if (t[h] == 0) continue;
+                    for (int e = first[h]; e >= 0; e = entries[e + 2])
+                    {
+                        var x = lits[entries[e]];
+                        byte* s = q - entries[e + 1];
+                        if (s >= p && x.Length <= end - s) fixed (byte* xp = x) if (Same(s, xp, x.Length, ci)) return s;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     // One set bit per matching lane; Lane converts the bit position back to a byte index.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static ulong Mask(Vector128<byte> v) => AdvSimd.IsSupported
@@ -198,7 +298,7 @@ sealed unsafe class LiteralFinder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static int Lane(ulong m) => AdvSimd.IsSupported ? BitOperations.TrailingZeroCount(m) >> 2 : BitOperations.TrailingZeroCount(m);
 
-    public byte* Find(byte* p, byte* end) => teddy ? Teddy(p, end) : ci ? Pair<Yes>(p, end) : len == 1 ? One(p, end) : Pair<No>(p, end);
+    public byte* Find(byte* p, byte* end) => sampled != null ? Sample(p, end) : teddy ? Teddy(p, end) : ci ? Pair<Yes>(p, end) : len == 1 ? One(p, end) : Pair<No>(p, end);
 
     byte* One(byte* p, byte* end)
     {

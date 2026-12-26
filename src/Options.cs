@@ -18,9 +18,9 @@ sealed class Options
     bool hasPattern;
 
     public const string Help = """
-        cgrep: recursive, .gitignore-aware regex search (a ripgrep alternative in C#)
+        cg: recursive, .gitignore-aware regex search (a ripgrep alternative in C#)
 
-        USAGE: cgrep [OPTIONS] PATTERN [PATH...]
+        USAGE: cg [OPTIONS] PATTERN [PATH...]
 
         MATCHING
           -e, --regexp PATTERN     Pattern to search for (repeatable)
@@ -162,7 +162,7 @@ sealed class Options
             case "max-depth": MaxDepth = Int(); break;
             case "threads": Threads = Int(); break;
             case "help": Native.WriteAll(1, Encoding.UTF8.GetBytes(Help)); Native._exit(0); break;
-            case "version": Native.WriteAll(1, "cgrep 0.1.0\n"u8); Native._exit(0); break;
+            case "version": Native.WriteAll(1, "cg 0.1.0\n"u8); Native._exit(0); break;
             default: throw new UsageError($"unrecognized flag --{name}");
         }
     }
@@ -177,7 +177,7 @@ sealed class Options
         if (Word) n = new CatNode([new LookNode(Look.StartHalf), n, new LookNode(Look.EndHalf)]);
         if (LineRe) n = new CatNode([new LookNode(Look.StartLine), n, new LookNode(Look.EndLine)]);
         var pat = new Pattern(n);
-        if (pat.Plan.Lits == null) Walkers = Threads; // every byte goes through the DFA, so CPU matters more than contention
+        if (pat.Finder == null) Walkers = Threads; // every byte goes through the DFA, so CPU matters more than contention
         return pat;
     }
 
