@@ -48,11 +48,18 @@ sealed class Sink(Options o)
         b.Len = 0;
     }
 
+    /// Between these calls only the calling thread can write.
+    public void Hold() => gate.Enter();
+    public void Release() => gate.Exit();
+
+    public Stats Total;
+    public void Count(in Stats s) { lock (gate) Total.Add(s); }
+
     public void Error(string m) { Errored = true; if (!o.NoMessages) lock (gate) Native.Error(m); }
 }
 
 /// Searches one file at a time; each worker thread owns one.
-sealed unsafe class Searcher
+sealed unsafe partial class Searcher
 {
     const int Pad = 64, First = 1 << 17;
     const long MapAt = 1L << 26;
@@ -247,6 +254,7 @@ sealed unsafe class Searcher
     {
         m!.Reset();
         hitValid = false;
+        if (o.Mode == Mode.Json) { SearchJson(p, len, name, walked); return; }
         nint nul = -1;
         // Cheap look at the head up front so large binaries are skipped; the rest is only checked if something matches.
         if (!o.Text && walked && (nul = IndexOfNul(p, p + Math.Min(len, First))) >= 0) len = Clean(p, nul);

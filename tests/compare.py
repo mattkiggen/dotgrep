@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Differential test: dotgrep must print what ripgrep prints (order of files aside) and exit with the same code.
 
-usage: tests/compare.py [real-source-tree]"""
-import itertools, os, random, subprocess, sys, tempfile
+usage: tests/compare.py [real-source-tree]
+SHARD=1/3 runs only the first third of the cases, so that parts can run side by side."""
+import itertools, json, os, random, subprocess, sys, tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +50,20 @@ def run(cmd, cwd, stdin=None):
     p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}))
     return p.returncode, p.stdout
 
+def canon_json(out, ctx):
+    """Messages grouped by file, with the timings (which must be present) removed. With context, ripgrep's buffer keeps old
+    lines, which shifts where it stops in binary files, so bytes_searched is not compared."""
+    groups = []
+    for x in out.splitlines():
+        x = json.loads(x)
+        if x["type"] in ("begin", "summary"): groups.append([])
+        if x["type"] in ("end", "summary"):
+            del x["data"]["stats"]["elapsed"]
+            if ctx: del x["data"]["stats"]["bytes_searched"]
+        if x["type"] == "summary": del x["data"]["elapsed_total"]
+        groups[-1].append(json.dumps(x, sort_keys=True).encode())
+    return sorted(b"\n".join(g) for g in groups)
+
 def canon(out, blocks):
     if blocks: return sorted(out.split(b"--\n"))
     return sorted(out.split(b"\n"))
@@ -57,11 +72,14 @@ def check(args):
     cwd, a, stdin, ordered = args
     r, c = run(["rg", "--no-config"] + a, cwd, stdin), run([CG] + a, cwd, stdin)
     ctx = any(x[:2] in ("-A", "-B", "-C") for x in a)
+    js = "--json" in a and not {"-c", "--files", "--no-json"} & set(a)   # those override --json
+    if js: r, c = [(x, b"\n".join(canon_json(y, ctx))) for x, y in (r, c)]; ordered = True
     same = r[0] == c[0] and (r[1] == c[1] if ordered else canon(r[1], ctx) == canon(c[1], ctx))
     # ripgrep's cut-off inside binary files depends on which files a thread searched before, so its output can vary.
     # Only rg is re-run: any instability in dotgrep must still show up as a failure.
     for _ in range(0 if same else 40):
         r2 = run(["rg", "--no-config"] + a, cwd, stdin)
+        if js: r2 = (r2[0], b"\n".join(canon_json(r2[1], ctx)))
         if r2 != r and r2[0] == c[0] and (r2[1] == c[1] if ordered else canon(r2[1], ctx) == canon(c[1], ctx)): return None
     if same: return None
     A, B = r[1].split(b"\n"), c[1].split(b"\n")
@@ -89,6 +107,12 @@ def main():
         for a in (["-l", "foo"], ["-q", "foo"], ["-l", "zzz"], ["-l", "-v", "foo"], ["-l", "."], ["--files-without-match", "foo"], ["-m1", "foo"], ["-m1", "-n", "zzz"]):
             for path in ("bin/late.bin", "bin/early.bin", "bin/nomatch.bin", "big.txt.split", "long.txt"): jobs.append((t, a + [path], None, True))
             jobs.append((t, a + ["bin"], None, False))
+        for p in PATS:
+            for f in ([], ["-i"], ["-v"], ["-C1"], ["-v", "-C1"], ["-m2"], ["-m1", "-A3"], ["-N", "-w"], ["-a"], ["-q"], ["-uuu"]): jobs.append((t, ["--json"] + f + ["-e", p, "-g", "!*.split"], None, False))
+            for path in ("bulk.txt", "nonl.txt", "crlf.txt", "invalid.txt", "bom8.txt", "bom16.txt", "bin/early.bin", "bin/late.bin", "empty.txt"): jobs.append((t, ["--json", "-e", p, path], None, True))
+            jobs.append((t, ["--json", "-e", p], open(f"{t}/crlf.txt", "rb").read(), True))
+        for a in (["foo", "big.txt.split"], ["-m1", "foo", "bin/late.bin"], ["-m1", "foo", "bin/early.bin"], ["-m0", "foo"], ["-c", "foo"], ["-q", "foo", "nope.txt", "nonl.txt"], ["foo", "nope.txt"], ["--no-json", "foo"], ["--files"], ["-o", "foo"], ["--color=always", "--heading", "foo"]):
+            jobs.append((t, ["--json"] + a, None, False))
         for w in WALK:
             jobs += [(t, w + ["--files"], None, False), (t, w + ["foo"], None, False), (f"{t}/sub", w + ["--files"], None, False), (t, w + ["--files", "sub", "./nest"], None, False), (t, w + ["foo", "./"], None, False)]
         for a in (["foo", "bin/early.bin"], ["foo", "bin/late.bin"], ["-c", "foo", "bin/late.bin"], ["foo", "nope.txt"], ["("], ["foo", "nonl.txt", "crlf.txt"], ["--heading", "-n", "foo", "nonl.txt", "crlf.txt"], ["foo", "link.txt"], ["-e", "foo", "-e", "bar", "-n", "nonl.txt"], ["-v", "foo", "empty.txt"], ["-H", "foo", "nonl.txt"], ["-ln", "foo", "nonl.txt"]):
@@ -96,9 +120,11 @@ def main():
         if len(sys.argv) > 1:
             for p in ["NSString", "kCF", r"\w+_t\b", "copyright", r"^#define\s+\w+", r"[A-Z]{5,}", "é"]:
                 for f in (["-n"], ["-ic"], ["-l"], ["-wn"], ["-on"]): jobs.append((os.path.abspath(sys.argv[1]), f + ["-e", p], None, False))
-        # Accepted differences: rg exits 2 when filters leave no files; rg treats NUL as a line break in named files; rg's empty matches at an unterminated EOF are odd.
-        known = lambda j: j[1] in (["-g", "d1/", "foo"], ["-l", "-v", "foo", "bin/early.bin"]) or (any(x.startswith("-") and x.endswith("o") for x in j[1]) and any(p in j[1] for p in ("$", "x*", "(a|b|foo)*", "^$")))
-        with ThreadPoolExecutor(6) as ex: res = [(j, x) for j, x in zip(jobs, ex.map(check, jobs)) if x]
+        # Accepted differences: rg exits 2 when filters leave no files; rg treats NUL as a line break in named files; rg's empty matches at an unterminated EOF are odd (-o, and the --json -q totals).
+        known = lambda j: j[1] in (["-g", "d1/", "foo"], ["-l", "-v", "foo", "bin/early.bin"]) or ((any(x.startswith("-") and x.endswith("o") for x in j[1]) or {"--json", "-q"} <= set(j[1])) and any(p in j[1] for p in ("$", "x*", "(a|b|foo)*", "^$")))
+        shard, of = map(int, os.environ.get("SHARD", "1/1").split("/"))
+        jobs = jobs[shard - 1::of]
+        with ThreadPoolExecutor(6 if of == 1 else 3) as ex: res = [(j, x) for j, x in zip(jobs, ex.map(check, jobs)) if x]
         bad = [x for j, x in res if not known(j)]
         if len(res) > len(bad): print(f"{len(res) - len(bad)} known difference(s)")
         bad.sort(key=len)

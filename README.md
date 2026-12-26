@@ -50,6 +50,7 @@ The basic form is `dg 'what to find' [where]`. With no `where`, it searches the 
 | List matching file names only | `dg -l 'TODO'` |
 | Count matching lines per file | `dg -c 'TODO'` |
 | Print only the matched text | `dg -o '\w+Exception'` |
+| Get JSON for scripts and editors | `dg --json 'TODO'` |
 | Show lines that do not match | `dg -v 'TODO' notes.txt` |
 
 **Handy patterns**
@@ -68,6 +69,12 @@ The basic form is `dg 'what to find' [where]`. With no `where`, it searches the 
 ```bash
 ps aux | dg 'dotnet'
 ```
+
+```bash
+dg --json 'TODO' | jq -r 'select(.type == "match") | .data.path.text'
+```
+
+`--json` prints one JSON message per line in ripgrep's format: `begin`, `match`, `context` and `end` for each file with a match, then a `summary`. Text that is not valid UTF-8 appears as base64 under `bytes` instead of `text`.
 
 **If a search finds nothing you expected:** the file is probably hidden, git-ignored or binary, so try `-uuu`. If the pattern contains symbols such as `(`, `[`, `.` or `*`, add `-F`. If it starts with `-`, use `dg -e '-pattern'`.
 
@@ -128,10 +135,12 @@ Reproduce with `bench/setup.sh`, then `bench/bench.py`.
 
 ## Tests
 
-`tests/compare.py [source-tree]` runs about 2,500 flag and pattern combinations through both tools and compares output and exit codes.
+`tests/compare.py [source-tree]` runs about 3,600 flag and pattern combinations through both tools and compares output and exit codes.
 
 ## Not supported
 
-Multiline search, PCRE2 and look-around, `--replace`, `--json`, `--sort`, `--follow`, compressed files, config files, class set operations (`&&`, `--`), Unicode scripts such as `\p{Greek}`, and ripgrep's full list of file types.
+Multiline search, PCRE2 and look-around, `--replace`, `--sort`, `--follow`, compressed files, config files, class set operations (`&&`, `--`), Unicode scripts such as `\p{Greek}`, and ripgrep's full list of file types.
 
-Known differences: ripgrep exits 2 rather than 1 when filters exclude every file, treats NUL bytes as line breaks in binary files named on the command line, and the two print empty `-o` matches differently on a final line with no newline.
+Known differences: ripgrep exits 2 rather than 1 when filters exclude every file, treats NUL bytes as line breaks in binary files named on the command line, and the two print empty `-o` matches differently on a final line with no newline. In `--json` output, `bytes_searched` can differ for binary files when context is requested.
+
+`--json` searches each file on one thread, so large single files do not get the speedup shown in the benchmarks.

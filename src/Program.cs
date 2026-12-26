@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using DotGrep;
 
+long began = System.Diagnostics.Stopwatch.GetTimestamp();
 Options o;
 Pattern? pat = null;
 try
@@ -81,7 +82,8 @@ if (files.Count > 0)
     if (s != null) sink.Flush(s.Out);
 }
 if (roots.Count > 0 && !sink.Stop) new Walker(o, pat, sink).Run(roots);
-return sink.Errored && !(o.Mode == Mode.Quiet && sink.Matched) ? 2 : sink.Matched ? 0 : 1;
+if (o.Mode == Mode.Json && o.Max > 0) Json.Summary(sink.Total, System.Diagnostics.Stopwatch.GetTimestamp() - began);
+return sink.Errored && !(o.Quiet && sink.Matched) ? 2 : sink.Matched ? 0 : 1;
 
 static unsafe bool Utf16(int fd)
 {

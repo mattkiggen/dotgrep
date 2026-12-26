@@ -2,13 +2,13 @@ using System.Text;
 namespace DotGrep;
 
 sealed class UsageError(string m) : Exception(m);
-enum Mode { Lines, Count, FilesWith, FilesWithout, Files, Quiet }
+enum Mode { Lines, Count, FilesWith, FilesWithout, Files, Quiet, Json }
 
 sealed class Options
 {
     public readonly List<string> Patterns = new(), Paths = new();
     public Mode Mode = Mode.Lines;
-    public bool Fixed, Invert, Word, LineRe, Only, Hidden, NoIgnore, Text, Binary, NoMessages, TypeList;
+    public bool Fixed, Invert, Word, LineRe, Only, Hidden, NoIgnore, Text, Binary, NoMessages, TypeList, Quiet;
     public char Case = 's';
     public bool? LineNumbers, Heading, WithName;
     public bool Color;
@@ -43,6 +43,7 @@ sealed class Options
               --files-without-match
           -o, --only-matching      Print only the matched text
           -q, --quiet              Print nothing, exit 0 on first match
+              --json               Print results as JSON Lines, in ripgrep's format
           -A / -B / -C N           Lines of context after / before / around
               --heading, --no-heading
               --color WHEN         auto, always, never
@@ -112,7 +113,7 @@ sealed class Options
         o.Paths.AddRange(pos);
         o.Color = color switch { "always" or "ansi" => true, "never" => false, "auto" => tty && Environment.GetEnvironmentVariable("NO_COLOR") is null or "", _ => throw new UsageError($"invalid --color value: {color}") };
         o.Heading ??= tty;
-        o.LineNumbers ??= tty && !(o.Paths is ["-"]);
+        o.LineNumbers ??= o.Mode == Mode.Json || tty && !(o.Paths is ["-"]);
         // Opening files is serialised in the macOS kernel: beyond the performance cores, more walkers only add contention.
         o.Walkers = o.Threads > 0 ? o.Threads : Native.PerformanceCores() is > 0 and var pc ? Math.Clamp(pc, 2, 12) : Math.Min(Environment.ProcessorCount, 12);
         if (o.Threads == 0) o.Threads = Math.Min(Environment.ProcessorCount, 12);
@@ -143,7 +144,9 @@ sealed class Options
             case "files-with-matches": Mode = Mode.FilesWith; break;
             case "files-without-match": Mode = Mode.FilesWithout; break;
             case "files": Mode = Mode.Files; break;
-            case "quiet": Mode = Mode.Quiet; break;
+            case "quiet": Quiet = true; if (Mode != Mode.Json) Mode = Mode.Quiet; break;
+            case "json": if (Mode != Mode.Files) Mode = Mode.Json; break;
+            case "no-json": if (Mode == Mode.Json) Mode = Quiet ? Mode.Quiet : Mode.Lines; break;
             case "only-matching": Only = true; break;
             case "after-context": After = Int(); break;
             case "before-context": Before = Int(); break;
