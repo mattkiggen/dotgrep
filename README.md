@@ -64,6 +64,28 @@ The basic form is `dg 'what to find' [where]`. With no `where`, it searches the 
 | `'\d{4}-\d{2}-\d{2}'` | dates like 2026-12-26 |
 | `'open.*close'` | "open", then "close" later on the same line |
 
+**Find things on your Mac**
+
+| I want to | Command |
+|---|---|
+| Find files by name | `dg --files --no-messages ~ \| dg -i 'invoice'` |
+| List all PDFs | `dg --files --no-messages -g '*.pdf' ~` |
+| Find hidden and git-ignored files by name | `dg --files -uu ~/Coding \| dg '\.env'` |
+| Find documents that mention something | `dg -il 'tax return' ~/Documents` |
+| Search only notes | `dg -i -g '*.{md,txt}' 'recipe' ~/Documents` |
+| Search home, skipping `Library` | `dg -il --no-messages -g '!Library' 'wifi' ~` |
+
+`--no-messages` hides errors from folders macOS protects. dg can find PDF and Word files by name but cannot read the text inside them; use `mdfind 'tax return'` for that.
+
+**Code and terminal**
+
+| I want to | Command |
+|---|---|
+| Find TODOs in all projects | `dg -n 'TODO\|FIXME' ~/Coding` |
+| Find a command you ran before | `dg 'git rebase' ~/.zsh_history` |
+| Find a setting in your dotfiles | `dg -n --hidden -d 1 'alias' ~` |
+| Find files that may contain API keys | `dg -uu -il 'api_key\|secret_key' ~/Coding` |
+
 **Combine with other commands**
 
 ```bash
