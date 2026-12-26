@@ -18,6 +18,59 @@ dg -n 'pattern' [path...]
 
 `dg --help` lists the flags, which use ripgrep's names and meanings.
 
+## Cheatsheet
+
+The basic form is `dg 'what to find' [where]`. With no `where`, it searches the current folder and everything below it. Put patterns in single quotes so the shell leaves them alone.
+
+**Everyday searches**
+
+| I want to | Command |
+|---|---|
+| Find text in this folder | `dg 'TODO'` |
+| Search one folder or file | `dg 'TODO' src` |
+| Ignore upper/lower case | `dg -i 'todo'` |
+| Match whole words only | `dg -w 'end'` |
+| Search for exact text, symbols included | `dg -F 'foo(bar)'` |
+
+**Choose which files**
+
+| I want to | Command |
+|---|---|
+| Search one language (names: `dg --type-list`) | `dg -t cs 'TODO'` |
+| Search files matching a name | `dg -g '*.json' 'version'` |
+| Skip a folder | `dg -g '!tests' 'TODO'` |
+| Include hidden and git-ignored files | `dg -uu 'TODO'` |
+| List the files it would search | `dg --files` |
+
+**Change what is shown**
+
+| I want to | Command |
+|---|---|
+| See 2 lines either side of each match | `dg -C 2 'TODO'` |
+| List matching file names only | `dg -l 'TODO'` |
+| Count matching lines per file | `dg -c 'TODO'` |
+| Print only the matched text | `dg -o '\w+Exception'` |
+| Show lines that do not match | `dg -v 'TODO' notes.txt` |
+
+**Handy patterns**
+
+| Pattern | Finds |
+|---|---|
+| `'cat\|dog'` | either word |
+| `'^using'` | lines starting with "using" |
+| `';$'` | lines ending with ";" |
+| `'class \w+'` | "class" followed by a name |
+| `'\d{4}-\d{2}-\d{2}'` | dates like 2026-12-26 |
+| `'open.*close'` | "open", then "close" later on the same line |
+
+**Combine with other commands**
+
+```bash
+ps aux | dg 'dotnet'
+```
+
+**If a search finds nothing you expected:** the file is probably hidden, git-ignored or binary, so try `-uuu`. If the pattern contains symbols such as `(`, `[`, `.` or `*`, add `-F`. If it starts with `-`, use `dg -e '-pattern'`.
+
 ## Benchmarks
 
 Apple M5 (4 performance + 6 efficiency cores), ripgrep 16.0.0, warm file cache, median of 7 alternating runs, output to a file.
