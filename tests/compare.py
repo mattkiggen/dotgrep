@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Differential test: cgrep must print what ripgrep prints (order of files aside) and exit with the same code.
+
+usage: tests/compare.py [real-source-tree]"""
+import itertools, os, random, subprocess, sys, tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+HERE = os.path.dirname(os.path.abspath(__file__))
+CG = os.path.join(HERE, "..", "dist", "cgrep")
+
+def write(root, name, data):
+    p = os.path.join(root, name); os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "wb").write(data if isinstance(data, bytes) else data.encode())
+
+def fixture(root):
+    r = random.Random(7)
+    words = ["foo", "bar", "Foo", "foobar", "foo_bar", "return", "Sherlock Holmes", "sherlock holmes", "the", "x", "é", "naïve", "Straße",
+             "ſtraße", "\u212aelvin", "kelvin", "日本語", "σίγμας", "ΣΊΓΜΑΣ", "0x1F", "42", "٣", "a.b", "a+b", "(", ")", "[x]", "\t", "  ", "foo\r", "ERR_IO", "err_io", "--", ""]
+    text = lambda n: "".join(" ".join(r.choice(words) for _ in range(r.randint(0, 9))) + "\n" for _ in range(n))
+    for i in range(30): write(root, f"src/d{i%4}/f{i}.{r.choice(['c','h','txt','py','rs'])}", text(r.randint(0, 120)))
+    write(root, "long.txt", ("x" * 300 + " foo bar ") * 3000 + "\nfoo\n")
+    write(root, "bulk.txt", text(20000))                 # crosses read-buffer and DFA block boundaries
+    write(root, "nonl.txt", "foo\nbar foo"); write(root, "empty.txt", ""); write(root, "nl.txt", "\n\n\nfoo\n\n")
+    write(root, "crlf.txt", "foo\r\nbar\r\nfoo bar\r\n")
+    write(root, "invalid.txt", b"foo \xff\xfe bar\nfoo\xc3 bar\n\xe9foo\n")
+    write(root, "bom8.txt", b"\xef\xbb\xbffoo at start\nbar\n")
+    write(root, "bom16.txt", b"\xff\xfe" + "foo sixteen\nbar é\n".encode("utf-16-le"))
+    write(root, "bin/early.bin", b"foo\n\x00foo\nfoo\n"); write(root, "bin/late.bin", b"foo line\n" * 40000 + b"\x00\nfoo\n")
+    write(root, "bin/nomatch.bin", b"zzz\x00zzz\n")
+    os.makedirs(f"{root}/.git/info")
+    write(root, ".git/config", ""); write(root, ".git/info/exclude", "excluded.txt\n")
+    write(root, ".gitignore", "*.log\n!keep.log\n/anch.txt\nbuild/\ndeep/**/skip.txt\nd[0-9]x/\n# c\n\\#lit\ntrail  \nq?z.txt\nsub/only.txt\n*.{tmp,bak}\n")
+    for f in ("a.log keep.log anch.txt sub/anch.txt build/x.txt sub/build/y.txt file/build deep/a/b/skip.txt deep/skip.txt deep/ok.txt d1x/a.txt dax/a.txt #lit "
+              "trail q1z.txt qz.txt sub/only.txt sub/sub/only.txt a.tmp b.bak excluded.txt sub/excluded.txt .hidden .hid/x.txt vend/v.txt vend/w.txt nest/z.txt "
+              "nest/in/a.log nest/in/b.txt ign.txt rgign.txt").split(): write(root, f, "foo\n")
+    write(root, "vend/.gitignore", "*\n!v.txt\n"); write(root, "sub/.gitignore", "!a.log\n"); write(root, "sub/a.log", "foo\n")
+    write(root, ".ignore", "ign.txt\n!.hidden\n"); write(root, ".rgignore", "rgign.txt\n")
+    write(root, "nest/.git/config", ""); write(root, "nest/.gitignore", "z.txt\n")
+    os.symlink("nonl.txt", f"{root}/link.txt")
+
+PATS = ["foo", "o", "zzzz", "foo bar", "Sherlock Holmes", "foo|bar", "foo|return|ERR_", r"\bfoo\b", r"\Bbar", r"\w+", r"\w+\s+foo", r"[a-z]+_[a-z]+", r"^foo", r"foo$", r"^$", r"^", "$",
+        r"\d+", r"\d{2}", r"[^a-z ]+", r"(foo|bar)+", r"fo{1,2}b?", r"(?i)FOO", r"(?i:s)traße", "é", r"[é-ï]", "σ", "k", "straße", r"\s\s", r"\S+$", "a.b", r"a\.b", r"a\+b", r"\p{Lu}\w*", r"\P{L}+", r"[[:upper:]]+",
+        r"x*", r"(a|b|foo)*", r"foo.*bar", r"foo.*?bar", r"(foo|foobar)", r"(foobar|foo)", r"\W\W", r"[\w.]+\.b", r"o\b.", r"(?:foo)?bar", r"\x66oo", r"日本.", r"[A-Z]+_[A-Z]+", r"\r", r"\(|\)", r"-{2}", r"\bé", "err", "sk|ks"]
+FLAGS = [[], ["-n"], ["-i"], ["-c"], ["-l"], ["-v", "-n"], ["-w", "-n"], ["-x", "-n"], ["-o", "-n"], ["-i", "-o"], ["-w", "-o", "-i"], ["-S", "-c"], ["-C1", "-n"], ["-A2"], ["-B3", "-n"], ["-m2", "-n"], ["-m1", "-A3"], ["-v", "-c"],
+         ["-a", "-c"], ["-F", "-n"], ["-F", "-i", "-c"], ["--files-without-match"], ["-n", "-j1"], ["-I", "-n"], ["-v", "-C1", "-n"], ["--color=always", "-n"], ["--color=always", "-i"], ["-q"]]
+WALK = [[], ["--hidden"], ["--no-ignore"], ["-u"], ["-uu"], ["-uuu"], ["-g", "*.txt"], ["-g", "!*.txt"], ["-g", "src/**"], ["-g", "/sub/*"], ["-g", "*.{c,h}"], ["-tc"], ["-tpy", "-trust"], ["-Tc"], ["-d1"], ["-d2"], ["-g", "!sub"], ["-g", "*.log"], ["-g", "d1/"]]
+
+def run(cmd, cwd, stdin=None):
+    p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}))
+    return p.returncode, p.stdout
+
+def canon(out, blocks):
+    if blocks: return sorted(out.split(b"--\n"))
+    return sorted(out.split(b"\n"))
+
+def check(args):
+    cwd, a, stdin, ordered = args
+    r, c = run(["rg", "--no-config"] + a, cwd, stdin), run([CG] + a, cwd, stdin)
+    ctx = any(x[:2] in ("-A", "-B", "-C") for x in a)
+    same = r[0] == c[0] and (r[1] == c[1] if ordered else canon(r[1], ctx) == canon(c[1], ctx))
+    # ripgrep's cut-off inside binary files depends on which files a thread searched before, so its output can vary.
+    # Only rg is re-run: any instability in cgrep must still show up as a failure.
+    for _ in range(0 if same else 40):
+        r2 = run(["rg", "--no-config"] + a, cwd, stdin)
+        if r2 != r and r2[0] == c[0] and (r2[1] == c[1] if ordered else canon(r2[1], ctx) == canon(c[1], ctx)): return None
+    if same: return None
+    A, B = r[1].split(b"\n"), c[1].split(b"\n")
+    if not ordered: sa, sb = Counter(A), Counter(B); A, B = list((sa - sb).elements()), list((sb - sa).elements())
+    else: A, B = next((([x], [y]) for x, y in itertools.zip_longest(A, B) if x != y), ([], []))
+    return f"{a} (exit rg={r[0]} cg={c[0]})\n    rg: {[x[:140] for x in A[:2] if x is not None]}\n    cg: {[x[:140] for x in B[:2] if x is not None]}"
+
+def main():
+    with tempfile.TemporaryDirectory() as t:
+        t = os.path.realpath(t); fixture(t)
+        big = b"".join(open(f"{t}/bulk.txt", "rb").read() for _ in range(12)); write(t, "big.txt.split", big)
+        jobs = []
+        for p in PATS:
+            for f in FLAGS:
+                jobs.append((t, f + ["-e", p, "-g", "!*.split"], None, False))
+            for f in ([], ["-n"], ["-c"], ["-o", "-n"], ["-v", "-n"], ["-in"]): jobs.append((t, f + ["-e", p, "big.txt.split"], None, True))
+            for f in ([], ["-n"], ["-o"], ["-C2"]): jobs.append((t, f + ["-e", p, "bulk.txt"], None, True))
+            jobs.append((t, ["-n", "-e", p], open(f"{t}/crlf.txt", "rb").read(), True))
+        for w in WALK:
+            jobs += [(t, w + ["--files"], None, False), (t, w + ["foo"], None, False), (f"{t}/sub", w + ["--files"], None, False), (t, w + ["--files", "sub", "./nest"], None, False), (t, w + ["foo", "./"], None, False)]
+        for a in (["foo", "bin/early.bin"], ["foo", "bin/late.bin"], ["-c", "foo", "bin/late.bin"], ["foo", "nope.txt"], ["("], ["foo", "nonl.txt", "crlf.txt"], ["--heading", "-n", "foo", "nonl.txt", "crlf.txt"], ["foo", "link.txt"], ["-e", "foo", "-e", "bar", "-n", "nonl.txt"], ["-v", "foo", "empty.txt"], ["-H", "foo", "nonl.txt"], ["-ln", "foo", "nonl.txt"]):
+            jobs.append((t, a, None, len(a) < 3 or a[-2] != "nonl.txt"))
+        if len(sys.argv) > 1:
+            for p in ["NSString", "kCF", r"\w+_t\b", "copyright", r"^#define\s+\w+", r"[A-Z]{5,}", "é"]:
+                for f in (["-n"], ["-ic"], ["-l"], ["-wn"], ["-on"]): jobs.append((os.path.abspath(sys.argv[1]), f + ["-e", p], None, False))
+        # Accepted differences: rg exits 2 when filters leave no files; rg's empty matches at an unterminated EOF are odd.
+        known = lambda j: j[1] == ["-g", "d1/", "foo"] or (any(x.startswith("-") and x.endswith("o") for x in j[1]) and any(p in j[1] for p in ("$", "x*", "(a|b|foo)*", "^$")))
+        with ThreadPoolExecutor(6) as ex: res = [(j, x) for j, x in zip(jobs, ex.map(check, jobs)) if x]
+        bad = [x for j, x in res if not known(j)]
+        if len(res) > len(bad): print(f"{len(res) - len(bad)} known difference(s)")
+        bad.sort(key=len)
+        print(f"{len(jobs) - len(res)}/{len(jobs)} identical to ripgrep")
+        for b in bad[:int(os.environ.get("SHOW", 25))]: print("  " + b)
+        return bool(bad)
+sys.exit(main())
