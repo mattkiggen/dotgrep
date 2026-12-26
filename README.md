@@ -116,6 +116,18 @@ Speedup above 1 means dotgrep is faster.
 | 1GB, 1 thread: regex, no literal | 1284.4 | 957.2 | 1.34x | 1280 | 954 |
 | 1GB, 1 thread: many hits | 376.1 | 313.1 | 1.20x | 375 | 311 |
 
+With `--json` in both tools:
+
+| Case | rg ms | dotgrep ms | Speedup | rg CPU ms | dotgrep CPU ms |
+|---|---:|---:|---:|---:|---:|
+| tree: few hits | 469.5 | 312.0 | 1.51x | 4081 | 1229 |
+| tree: regex, no literal | 528.3 | 425.7 | 1.24x | 4734 | 3683 |
+| tree: many hits | 469.7 | 431.7 | 1.09x | 3577 | 1675 |
+| 1GB: few hits | 94.8 | 34.2 | 2.77x | 93 | 274 |
+| 1GB: literal -i | 161.0 | 35.8 | 4.49x | 159 | 284 |
+| 1GB: regex, no literal | 1271.8 | 168.8 | 7.53x | 1270 | 1539 |
+| 1GB: many hits | 1720.4 | 232.2 | 7.41x | 1714 | 2016 |
+
 How to read these:
 
 - **Large single files** gain most because dotgrep splits one file across all cores; ripgrep uses one thread per file. That costs more total CPU in most cases. The "1 thread" rows compare the engines alone.

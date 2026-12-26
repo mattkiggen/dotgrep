@@ -44,6 +44,13 @@ CASES = [
  ("1GB, 1 thread: alternation", ["-j1", "-n", "EXC_BAD_ACCESS|KERN_FAILURE|SIGKILL|ENOTCONN", B]),
  ("1GB, 1 thread: regex, no literal", ["-j1", "-n", r"[A-Z]{4}\d{5}", B]),
  ("1GB, 1 thread: many hits", ["-j1", "-n", "the", B]),
+ ("json, tree: few hits", ["--json", "NSMutableURLRequest", T]),
+ ("json, tree: regex, no literal", ["--json", r"\b[A-Z]{4}\d{5}\b", T]),
+ ("json, tree: many hits", ["--json", "the", T]),
+ ("json, 1GB: few hits", ["--json", "NSMutableURLRequest", B]),
+ ("json, 1GB: literal -i", ["--json", "-i", "mutableurlrequest", B]),
+ ("json, 1GB: regex, no literal", ["--json", r"[A-Z]{4}\d{5}", B]),
+ ("json, 1GB: many hits", ["--json", "the", B]),
 ]
 open(D + "/tiny.txt", "w").write("foo\nbar\n")
 out = [open(f"{D}/out.{i}", "w+b") for i in range(2)]
