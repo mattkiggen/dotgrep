@@ -88,7 +88,7 @@ def check(args):
     return f"{a} (exit rg={r[0]} dg={c[0]})\n    rg: {[x[:140] for x in A[:2] if x is not None]}\n    dg: {[x[:140] for x in B[:2] if x is not None]}"
 
 def main():
-    with tempfile.TemporaryDirectory() as t:
+    with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as large:
         t = os.path.realpath(t); fixture(t)
         big = b"".join(open(f"{t}/bulk.txt", "rb").read() for _ in range(12)); write(t, "big.txt.split", big)
         jobs = []
@@ -113,6 +113,15 @@ def main():
             jobs.append((t, ["--json", "-e", p], open(f"{t}/crlf.txt", "rb").read(), True))
         for a in (["foo", "big.txt.split"], ["-m1", "foo", "bin/late.bin"], ["-m1", "foo", "bin/early.bin"], ["-m0", "foo"], ["-c", "foo"], ["-q", "foo", "nope.txt", "nonl.txt"], ["foo", "nope.txt"], ["--no-json", "foo"], ["--files"], ["-o", "foo"], ["--color=always", "--heading", "foo"]):
             jobs.append((t, ["--json"] + a, None, False))
+        # Files big enough to be split across threads: a byte order mark, NULs, and each way a file can end.
+        write(large, "plain", big); write(large, "open", b"\xef\xbb\xbf" + big + b"foo x bar")
+        nuls = bytearray(big + b"foo x bar\0")
+        for i in range(len(nuls) // 3, len(nuls), 99991): nuls[i] = 0
+        write(large, "nuls", bytes(nuls)); write(large, "nuls-open", b"\xef\xbb\xbf" + bytes(nuls) + b"foo"); write(large, "long", b"foo " + b"x" * 3000000 + b"\n" + big)
+        for path in ("plain", "open", "nuls", "nuls-open", "long"):
+            for a in ([], ["-i"], ["-v"], ["-N"], ["-a"], ["-q"], ["-j3"], ["-q", "-v"]): jobs.append((large, ["--json"] + a + ["foo", path], None, True))
+            for p in ("zzzz", "x bar", r"\d+", "^$", "é"): jobs.append((large, ["--json", "-e", p, path], None, True))
+        jobs.append((large, ["--json", "Sherlock"], None, True)); jobs.append((large, ["--json", "Sherlock", "plain", "nuls", "open"], None, True))
         for w in WALK:
             jobs += [(t, w + ["--files"], None, False), (t, w + ["foo"], None, False), (f"{t}/sub", w + ["--files"], None, False), (t, w + ["--files", "sub", "./nest"], None, False), (t, w + ["foo", "./"], None, False)]
         for a in (["foo", "bin/early.bin"], ["foo", "bin/late.bin"], ["-c", "foo", "bin/late.bin"], ["foo", "nope.txt"], ["("], ["foo", "nonl.txt", "crlf.txt"], ["--heading", "-n", "foo", "nonl.txt", "crlf.txt"], ["foo", "link.txt"], ["-e", "foo", "-e", "bar", "-n", "nonl.txt"], ["-v", "foo", "empty.txt"], ["-H", "foo", "nonl.txt"], ["-ln", "foo", "nonl.txt"]):

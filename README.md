@@ -135,12 +135,10 @@ Reproduce with `bench/setup.sh`, then `bench/bench.py`.
 
 ## Tests
 
-`tests/compare.py [source-tree]` runs about 3,600 flag and pattern combinations through both tools and compares output and exit codes.
+`tests/compare.py [source-tree]` runs about 3,700 flag and pattern combinations through both tools and compares output and exit codes.
 
 ## Not supported
 
 Multiline search, PCRE2 and look-around, `--replace`, `--sort`, `--follow`, compressed files, config files, class set operations (`&&`, `--`), Unicode scripts such as `\p{Greek}`, and ripgrep's full list of file types.
 
 Known differences: ripgrep exits 2 rather than 1 when filters exclude every file, treats NUL bytes as line breaks in binary files named on the command line, and the two print empty `-o` matches differently on a final line with no newline. In `--json` output, `bytes_searched` can differ for binary files when context is requested.
-
-`--json` searches each file on one thread, so large single files do not get the speedup shown in the benchmarks.

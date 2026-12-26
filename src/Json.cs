@@ -105,12 +105,7 @@ sealed unsafe partial class Searcher
         {
             // Like ripgrep: files found by recursion end at the NUL, in named files NULs become line breaks.
             if (walked) len = dirty;
-            else for (byte* q = p + nul; q < p + len;)
-            {
-                int n = (int)Math.Min(p + len - q, 1 << 30);
-                new Span<byte>(q, n).Replace((byte)0, (byte)'\n');
-                q += n;
-            }
+            else NulsToNewlines(p + nul, p + len);
         }
         origin = counted = p; last = p + len; line = 1;
         stats = new Stats { Searches = 1, Searched = len };
@@ -166,6 +161,52 @@ sealed unsafe partial class Searcher
         Flush();
     }
 
+    static void NulsToNewlines(byte* p, byte* end)
+    {
+        while (p < end)
+        {
+            int n = (int)Math.Min(end - p, 1 << 30);
+            new Span<byte>(p, n).Replace((byte)0, (byte)'\n');
+            p += n;
+        }
+    }
+
+    // ---- Large files split across threads: see Chunks --------------------------------------------------
+
+    /// Formats a chunk's matches into Out. Runs in parallel, once the chunk's first line number is known.
+    void FormatChunk(List<(nint S, nint E)> hits, byte* start, byte* fileStart, long firstLine, ReadOnlySpan<byte> name)
+    {
+        origin = fileStart; counted = start; line = firstLine;
+        stats = default;
+        foreach (var (s, e) in hits)
+        {
+            JsonLine(buf + s, buf + e, true, name);
+            if (o.Quiet) Out.Len = 0;
+        }
+    }
+
+    /// Called in chunk order, just before the chunk's output is written.
+    void AddChunk(Shared sh, int hits, ReadOnlySpan<byte> name)
+    {
+        if (sh.Hits == 0 && hits > 0 && !o.Quiet)
+        {
+            var b = new OutBuf();
+            Json.Begin(b, name);
+            Native.WriteAll(1, b.Span);
+            stats.Printed = b.Len;
+        }
+        stats.Printed += Out.Len;
+        stats.Lines = hits;
+        sh.Stats.Add(stats);
+    }
+
+    void EndSplit(Shared sh, ReadOnlySpan<byte> name, long ticks)
+    {
+        sh.Stats.Add(new Stats { Ticks = ticks, Searches = 1, WithMatch = sh.Hits > 0 ? 1 : 0, Searched = sh.Size - sh.Bom });
+        if (sh.Hits > 0 && !o.Quiet) { Json.End(Out, name, sh.Nul < 0 ? -1 : sh.Nul - sh.Bom, sh.Stats); sink.Flush(Out); }
+        sink.Count(sh.Stats);
+    }
+
     /// Returns the start of the next line.
     byte* JsonLine(byte* ls, byte* le, bool match, ReadOnlySpan<byte> name)
     {
@@ -201,6 +242,7 @@ sealed unsafe partial class Searcher
                 if (match) stats.Matches++;
             }
         }
+        else if (match && o.Quiet) stats.Matches++;  // ripgrep counts inverted lines as matches only with -q
         Out.Add("]}}\n"u8);
         return le + 1;
     }

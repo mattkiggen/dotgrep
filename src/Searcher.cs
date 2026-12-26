@@ -431,7 +431,7 @@ sealed unsafe partial class Searcher
     const int Chunk = 1 << 20;
 
     public static bool CanSplit(Options o, long size) => size >= 4 * Chunk && o.Before + o.After == 0
-        && o.Max == long.MaxValue && o.Mode is Mode.Lines or Mode.Count;
+        && o.Max == long.MaxValue && o.Mode is Mode.Lines or Mode.Count or Mode.Json;
 
     sealed class Shared(int fd, long size)
     {
@@ -440,13 +440,18 @@ sealed unsafe partial class Searcher
         public long NextChunk = -1;
         public long LineTurn, Line = 1, WriteTurn, Hits;
         public long Nul = -1;
+        public int Bom;         // bytes to skip at the start; --json offsets do not count them
+        public Stats Stats;     // --json only
         public volatile bool Stop;
     }
 
     /// Splits the file into chunks at line starts. Chunks are searched in any order but numbered and written in sequence.
     public static void Split(Options o, Pattern pat, Sink sink, bool showName, int fd, long size, byte[] name)
     {
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         var sh = new Shared(fd, size);
+        byte* head = stackalloc byte[3];
+        if (Native.pread(fd, head, 3, 0) == 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) sh.Bom = 3;
         int n = (int)Math.Min(o.Threads, (size + Chunk - 1) / Chunk);
         var ts = new Thread[n - 1];
         for (int i = 0; i < ts.Length; i++)
@@ -458,6 +463,7 @@ sealed unsafe partial class Searcher
         self.Chunks(sh, name);
         foreach (var t in ts) t.Join();
         if (sh.Hits > 0) sink.Matched = true;
+        if (o.Mode == Mode.Json) self.EndSplit(sh, name, System.Diagnostics.Stopwatch.GetTimestamp() - began);
         if (o.Mode == Mode.Count && sh.Hits > 0) { self.CountLine(name, sh.Hits); sink.Flush(self.Out); }
     }
 
@@ -503,13 +509,23 @@ sealed unsafe partial class Searcher
                 target = (nint)Math.Min(sh.Size - from, len * 2L);
                 if (target > cap) Grow(target);
             }
-            if (k == 0 && end - start >= 3 && start[0] == 0xEF && start[1] == 0xBB && start[2] == 0xBF) start += 3;
+            if (k == 0) start += sh.Bom;
 
             hits.Clear();
             m!.Reset(); hitValid = false;
             bool anyNul = true;
             long lines = nums ? CountLines(start, end, out anyNul) : 0;
             nint nul = o.Text || !anyNul ? -1 : IndexOfNul(start, end);
+            if (o.Mode == Mode.Json)
+            {
+                last = end > buf + len ? end - 1 : end;
+                if (nul >= 0)
+                {
+                    NulsToNewlines(start + nul, last);
+                    if (last < end && last[-1] == '\n') end = last;     // the file's final NUL already ends its last line
+                    if (nums) lines = CountLines(start, end);
+                }
+            }
             byte* p = start;
             while (p < end && Next(p, end, out byte* ls, out byte* le)) { hits.Add(((nint)(ls - buf), (nint)(le - buf))); p = le + 1; }
 
@@ -527,11 +543,13 @@ sealed unsafe partial class Searcher
                 byte* counted = start;
                 for (int i = 0; i < show; i++) Emit(Out, buf + hits[i].S, buf + hits[i].E, true, name, ref counted, ref line);
             }
+            if (o.Mode == Mode.Json) FormatChunk(hits, start, buf - from + sh.Bom, line, name);
             Await(ref sh.WriteTurn, k);
             if (!sh.Stop)
             {
                 if (sh.Hits == 0 && hits.Count > 0 && o.Mode == Mode.Lines && showName && o.Heading == true && show > 0)
                 { var h = new OutBuf(); Name(h, name); h.Add((byte)'\n'); Native.WriteAll(1, h.Span); }
+                if (o.Mode == Mode.Json) AddChunk(sh, hits.Count, name);
                 sh.Hits += hits.Count;
                 if (show < hits.Count) { BinaryNote(Out, name, nulAt, false); sh.Stop = true; }
                 Native.WriteAll(1, Out.Span);
