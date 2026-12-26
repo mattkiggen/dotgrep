@@ -86,7 +86,7 @@ Speedup above 1 means dotgrep is faster.
 
 | Case | rg ms | dotgrep ms | Speedup | rg CPU ms | dotgrep CPU ms |
 |---|---:|---:|---:|---:|---:|
-| startup: 1 tiny file | 3.9 | 4.2 | 0.94x | 3 | 3 |
+| startup: 1 tiny file | 3.5 | 2.6 | 1.33x | 3 | 2 |
 | tree: literal, few hits | 474.6 | 389.3 | 1.22x | 3899 | 1504 |
 | tree: no match | 484.4 | 382.9 | 1.26x | 3773 | 1494 |
 | tree: literal -i | 475.0 | 393.5 | 1.21x | 3672 | 1532 |
@@ -104,7 +104,7 @@ Speedup above 1 means dotgrep is faster.
 | 1GB: regex, no literal | 1367.6 | 184.9 | 7.40x | 1342 | 1556 |
 | 1GB: many hits | 416.9 | 98.6 | 4.23x | 410 | 778 |
 | 1GB: count | 191.9 | 59.0 | 3.25x | 187 | 449 |
-| 1GB: -l, early match | 4.6 | 5.2 | 0.89x | 3 | 4 |
+| 1GB: -l, early match | 3.2 | 2.6 | 1.26x | 2 | 2 |
 | 1GB: 100 words | 1293.4 | 87.9 | 14.72x | 1291 | 707 |
 | 1GB: 100 words, shared prefix | 105.5 | 38.4 | 2.75x | 104 | 294 |
 | 1GB, 1 thread: 100 words | 1295.3 | 326.9 | 3.96x | 1289 | 324 |
@@ -144,6 +144,7 @@ Reproduce with `bench/setup.sh`, then `bench/bench.py`.
 - `Matcher`: without such a literal, four parts of the buffer go through the DFA at once to hide load latency.
 - `Walker`, `Ignore`: work-stealing directory walk honouring `.gitignore`, `.ignore`, `.rgignore`, `.git/info/exclude` and the global git excludes.
 - `Searcher`: per-file search, output, and splitting of large files.
+- `getenv.c`: a one-line replacement for a .NET runtime function that would otherwise make every start load Apple's Foundation framework, which cost about 0.7 ms.
 
 ## Tests
 

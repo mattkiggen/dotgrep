@@ -22,5 +22,11 @@
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
     <DirectPInvoke Include="libSystem" />
+    <!-- .NET links Foundation, CryptoKit, Network and more. dg needs none of them, and loading them slows its start. -->
+    <LinkerArg Include="-Wl,-dead_strip_dylibs" />
+    <LinkerArg Include="$(IntermediateOutputPath)getenv.o" />
   </ItemGroup>
+  <Target Name="StartupShim" BeforeTargets="LinkNative" Inputs="src/getenv.c" Outputs="$(IntermediateOutputPath)getenv.o">
+    <Exec Command="xcrun clang -O2 -arch arm64 -c src/getenv.c -o &quot;$(IntermediateOutputPath)getenv.o&quot;" />
+  </Target>
 </Project>
