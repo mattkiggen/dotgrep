@@ -108,54 +108,54 @@ Speedup above 1 means dotgrep is faster.
 
 | Case | rg ms | dotgrep ms | Speedup | rg CPU ms | dotgrep CPU ms |
 |---|---:|---:|---:|---:|---:|
-| startup: 1 tiny file | 3.5 | 2.6 | 1.33x | 3 | 2 |
-| tree: literal, few hits | 474.6 | 389.3 | 1.22x | 3899 | 1504 |
-| tree: no match | 484.4 | 382.9 | 1.26x | 3773 | 1494 |
-| tree: literal -i | 475.0 | 393.5 | 1.21x | 3672 | 1532 |
-| tree: word | 479.0 | 378.1 | 1.27x | 3629 | 1489 |
-| tree: alternation | 478.8 | 429.6 | 1.11x | 3618 | 1650 |
-| tree: regex, literal inside | 491.6 | 412.2 | 1.19x | 3603 | 1593 |
-| tree: regex, no literal | 627.4 | 489.2 | 1.28x | 5327 | 4105 |
-| tree: many hits | 507.5 | 492.5 | 1.03x | 3531 | 1868 |
-| tree: list files | 135.7 | 110.9 | 1.22x | 1018 | 415 |
-| 1GB: literal, few hits | 109.2 | 39.7 | 2.75x | 107 | 296 |
-| 1GB: no match | 120.5 | 50.6 | 2.38x | 116 | 334 |
-| 1GB: literal -i | 173.1 | 38.9 | 4.45x | 171 | 300 |
-| 1GB: alternation | 218.0 | 55.7 | 3.92x | 208 | 408 |
-| 1GB: regex, literal inside | 665.9 | 43.9 | 15.18x | 657 | 344 |
-| 1GB: regex, no literal | 1367.6 | 184.9 | 7.40x | 1342 | 1556 |
-| 1GB: many hits | 416.9 | 98.6 | 4.23x | 410 | 778 |
-| 1GB: count | 191.9 | 59.0 | 3.25x | 187 | 449 |
-| 1GB: -l, early match | 3.2 | 2.6 | 1.26x | 2 | 2 |
-| 1GB: 100 words | 1293.4 | 87.9 | 14.72x | 1291 | 707 |
-| 1GB: 100 words, shared prefix | 105.5 | 38.4 | 2.75x | 104 | 294 |
-| 1GB, 1 thread: 100 words | 1295.3 | 326.9 | 3.96x | 1289 | 324 |
-| 1GB, 1 thread: 100 words, prefix | 123.7 | 95.7 | 1.29x | 120 | 92 |
-| tree: 100 words | 535.3 | 509.8 | 1.05x | 4274 | 1949 |
-| 1GB, 1 thread: literal | 100.7 | 83.8 | 1.20x | 99 | 82 |
-| 1GB, 1 thread: literal -i | 169.3 | 87.0 | 1.95x | 168 | 85 |
-| 1GB, 1 thread: alternation | 164.7 | 135.3 | 1.22x | 163 | 134 |
-| 1GB, 1 thread: regex, no literal | 1284.4 | 957.2 | 1.34x | 1280 | 954 |
-| 1GB, 1 thread: many hits | 376.1 | 313.1 | 1.20x | 375 | 311 |
+| startup: 1 tiny file | 3.1 | 2.3 | 1.31x | 2 | 1 |
+| tree: literal, few hits | 473.8 | 313.4 | 1.51x | 4177 | 1233 |
+| tree: no match | 467.9 | 315.6 | 1.48x | 4034 | 1246 |
+| tree: literal -i | 465.5 | 345.7 | 1.35x | 3855 | 1347 |
+| tree: word | 482.0 | 338.4 | 1.42x | 3973 | 1333 |
+| tree: alternation | 478.8 | 348.8 | 1.37x | 3899 | 1377 |
+| tree: regex, literal inside | 472.7 | 344.2 | 1.37x | 4098 | 1361 |
+| tree: regex, no literal | 532.7 | 428.5 | 1.24x | 4962 | 3882 |
+| tree: many hits | 475.6 | 394.8 | 1.20x | 3679 | 1541 |
+| tree: list files | 129.8 | 98.6 | 1.32x | 1102 | 375 |
+| 1GB: literal, few hits | 95.5 | 34.6 | 2.76x | 94 | 280 |
+| 1GB: no match | 95.7 | 31.6 | 3.03x | 94 | 271 |
+| 1GB: literal -i | 167.5 | 33.4 | 5.02x | 165 | 278 |
+| 1GB: alternation | 162.8 | 43.6 | 3.73x | 160 | 355 |
+| 1GB: regex, literal inside | 605.7 | 34.1 | 17.77x | 604 | 295 |
+| 1GB: regex, no literal | 1276.0 | 92.6 | 13.78x | 1274 | 869 |
+| 1GB: many hits | 366.8 | 84.5 | 4.34x | 365 | 747 |
+| 1GB: count | 165.6 | 46.7 | 3.55x | 164 | 422 |
+| 1GB: -l, early match | 3.2 | 2.4 | 1.36x | 2 | 2 |
+| 1GB: 100 words | 1264.4 | 71.9 | 17.59x | 1262 | 670 |
+| 1GB: 100 words, shared prefix | 100.2 | 30.9 | 3.25x | 99 | 268 |
+| 1GB, 1 thread: 100 words | 1264.2 | 301.4 | 4.19x | 1262 | 300 |
+| 1GB, 1 thread: 100 words, prefix | 98.8 | 71.0 | 1.39x | 97 | 70 |
+| tree: 100 words | 543.0 | 454.0 | 1.20x | 3911 | 1798 |
+| 1GB, 1 thread: literal | 92.9 | 72.2 | 1.29x | 92 | 71 |
+| 1GB, 1 thread: literal -i | 160.2 | 76.9 | 2.08x | 159 | 76 |
+| 1GB, 1 thread: alternation | 155.7 | 125.3 | 1.24x | 154 | 124 |
+| 1GB, 1 thread: regex, no literal | 1296.0 | 587.5 | 2.21x | 1288 | 585 |
+| 1GB, 1 thread: many hits | 369.5 | 305.6 | 1.21x | 367 | 303 |
 
 With `--json` in both tools:
 
 | Case | rg ms | dotgrep ms | Speedup | rg CPU ms | dotgrep CPU ms |
 |---|---:|---:|---:|---:|---:|
-| tree: few hits | 469.5 | 312.0 | 1.51x | 4081 | 1229 |
-| tree: regex, no literal | 528.3 | 425.7 | 1.24x | 4734 | 3683 |
-| tree: many hits | 469.7 | 431.7 | 1.09x | 3577 | 1675 |
-| 1GB: few hits | 94.8 | 34.2 | 2.77x | 93 | 274 |
-| 1GB: literal -i | 161.0 | 35.8 | 4.49x | 159 | 284 |
-| 1GB: regex, no literal | 1271.8 | 168.8 | 7.53x | 1270 | 1539 |
-| 1GB: many hits | 1720.4 | 232.2 | 7.41x | 1714 | 2016 |
+| tree: few hits | 479.8 | 339.3 | 1.41x | 4342 | 1338 |
+| tree: regex, no literal | 540.3 | 429.0 | 1.26x | 5066 | 3851 |
+| tree: many hits | 496.1 | 465.0 | 1.07x | 3738 | 1799 |
+| 1GB: few hits | 96.0 | 31.9 | 3.01x | 95 | 268 |
+| 1GB: literal -i | 163.6 | 33.0 | 4.96x | 162 | 279 |
+| 1GB: regex, no literal | 1278.0 | 96.7 | 13.21x | 1275 | 895 |
+| 1GB: many hits | 1758.7 | 232.4 | 7.57x | 1746 | 2106 |
 
 How to read these:
 
 - **Large single files** gain most because dotgrep splits one file across all cores; ripgrep uses one thread per file. That costs more total CPU in most cases. The "1 thread" rows compare the engines alone.
-- **Trees** are dominated by the kernel opening files. dotgrep defaults to 4 walkers here because more only added contention, while ripgrep used 10. With `rg -j4` the gap shrinks to about 6-8%.
+- **Trees** are dominated by the kernel opening files. dotgrep defaults to 4 walkers here because more only added contention, while ripgrep used 10. With `rg -j4` the gap shrinks to about 6-13%.
 - The runs were made inside a macOS sandbox, which adds cost to every file open for both tools. Tree timings outside it will differ.
-- dotgrep uses more memory: roughly 60-90 MB against 15-25 MB on trees.
+- dotgrep uses more memory: roughly 50-90 MB against 15-35 MB on trees.
 
 Reproduce with `bench/setup.sh`, then `bench/bench.py`. The setup script needs macOS, and speed on Linux has not been measured yet.
 
