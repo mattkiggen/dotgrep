@@ -2,9 +2,9 @@
 
 > **This is an experiment.** It exists to test two things: the performance of .NET 11 Native AOT, and agentic engineering with Claude Opus 5.6, which wrote the code, tests and benchmarks. It is not a maintained replacement for ripgrep.
 
-A ripgrep-style recursive search tool in C#, compiled to a 1.5 MB native binary with .NET 11 Native AOT. macOS on Apple silicon only.
+A ripgrep-style recursive search tool in C#, compiled to a 1.5 MB native binary with .NET 11 Native AOT. It runs on macOS (Apple silicon) and Linux (x64 and ARM64, glibc).
 
-The command is `dg`. Building needs the .NET 11 SDK and the Xcode command line tools.
+The command is `dg`. Building needs the .NET 11 SDK, plus the Xcode command line tools on macOS or `clang` and `zlib1g-dev` (Debian and Ubuntu names) on Linux. Each binary has to be built on its own operating system.
 
 ```bash
 make install
@@ -64,7 +64,7 @@ The basic form is `dg 'what to find' [where]`. With no `where`, it searches the 
 | `'\d{4}-\d{2}-\d{2}'` | dates like 2026-12-26 |
 | `'open.*close'` | "open", then "close" later on the same line |
 
-**Find things on your Mac**
+**Find things on your computer**
 
 | I want to | Command |
 |---|---|
@@ -75,7 +75,7 @@ The basic form is `dg 'what to find' [where]`. With no `where`, it searches the 
 | Search only notes | `dg -i -g '*.{md,txt}' 'recipe' ~/Documents` |
 | Search home, skipping `Library` | `dg -il --no-messages -g '!Library' 'wifi' ~` |
 
-`--no-messages` hides errors from folders macOS protects. dg can find PDF and Word files by name but cannot read the text inside them; use `mdfind 'tax return'` for that.
+`--no-messages` hides errors from folders you may not read. dg can find PDF and Word files by name but cannot read the text inside them; on a Mac, use `mdfind 'tax return'` for that.
 
 **Code and terminal**
 
@@ -157,7 +157,7 @@ How to read these:
 - The runs were made inside a macOS sandbox, which adds cost to every file open for both tools. Tree timings outside it will differ.
 - dotgrep uses more memory: roughly 60-90 MB against 15-25 MB on trees.
 
-Reproduce with `bench/setup.sh`, then `bench/bench.py`.
+Reproduce with `bench/setup.sh`, then `bench/bench.py`. The setup script needs macOS, and speed on Linux has not been measured yet.
 
 ## How it works
 
@@ -166,11 +166,11 @@ Reproduce with `bench/setup.sh`, then `bench/bench.py`.
 - `Matcher`: without such a literal, four parts of the buffer go through the DFA at once to hide load latency.
 - `Walker`, `Ignore`: work-stealing directory walk honouring `.gitignore`, `.ignore`, `.rgignore`, `.git/info/exclude` and the global git excludes.
 - `Searcher`: per-file search, output, and splitting of large files.
-- `getenv.c`: a one-line replacement for a .NET runtime function that would otherwise make every start load Apple's Foundation framework, which cost about 0.7 ms.
+- `getenv.c` (macOS only): a one-line replacement for a .NET runtime function that would otherwise make every start load Apple's Foundation framework, which cost about 0.7 ms.
 
 ## Tests
 
-`tests/compare.py [source-tree]` runs about 3,700 flag and pattern combinations through both tools and compares output and exit codes.
+`tests/compare.py [source-tree]` runs about 3,700 flag and pattern combinations through both tools and compares output and exit codes. GitHub Actions runs it on macOS and on both Linux architectures.
 
 ## Not supported
 

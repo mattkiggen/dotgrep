@@ -8,9 +8,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
-    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <HostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</HostOs>
+    <HostOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</HostOs>
+    <HostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</HostArch>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(HostOs)-$(HostArch)</RuntimeIdentifier>
+    <IsMac>$(RuntimeIdentifier.StartsWith('osx-'))</IsMac>
+    <DefineConstants Condition="!$(IsMac)">$(DefineConstants);LINUX</DefineConstants>
     <OptimizationPreference>Speed</OptimizationPreference>
-    <IlcInstructionSet>apple-m1</IlcInstructionSet>
+    <IlcInstructionSet Condition="$(IsMac)">apple-m1</IlcInstructionSet>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
@@ -21,12 +26,19 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
-    <DirectPInvoke Include="libSystem" />
+    <DirectPInvoke Include="libSystem" Condition="$(IsMac)" />
+    <DirectPInvoke Include="libc" Condition="!$(IsMac)" />
+  </ItemGroup>
+  <ItemGroup Condition="$(IsMac)">
     <!-- .NET links Foundation, CryptoKit, Network and more. dg needs none of them, and loading them slows its start. -->
     <LinkerArg Include="-Wl,-dead_strip_dylibs" />
     <LinkerArg Include="$(IntermediateOutputPath)getenv.o" />
   </ItemGroup>
-  <Target Name="StartupShim" BeforeTargets="LinkNative" Inputs="src/getenv.c" Outputs="$(IntermediateOutputPath)getenv.o">
+  <Target Name="StartupShim" BeforeTargets="LinkNative" Condition="$(IsMac)" Inputs="src/getenv.c" Outputs="$(IntermediateOutputPath)getenv.o">
     <Exec Command="xcrun clang -O2 -arch arm64 -c src/getenv.c -o &quot;$(IntermediateOutputPath)getenv.o&quot;" />
+  </Target>
+  <Target Name="CheckPlatform" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RuntimeIdentifier)' != 'osx-arm64' and '$(RuntimeIdentifier)' != 'linux-x64' and '$(RuntimeIdentifier)' != 'linux-arm64'"
+           Text="dotgrep supports osx-arm64, linux-x64 and linux-arm64, not '$(RuntimeIdentifier)'." />
   </Target>
 </Project>

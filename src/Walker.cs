@@ -140,12 +140,11 @@ sealed unsafe class Walker(Options o, Pattern? pat, Sink sink)
         bool rg = false, ig = false, gi = false, git = false;
         for (byte* e; (e = Native.readdir(d)) != null;)
         {
-            int len = *(ushort*)(e + 18), type = e[20];
-            byte* nm = e + 21;
-            if (nm[0] == '.')
+            var s = Native.Entry(fd, e, out int type);
+            int len = s.Length;
+            if (s[0] == '.')
             {
-                if (len == 1 || (len == 2 && nm[1] == '.')) continue;
-                var s = new ReadOnlySpan<byte>(nm, len);
+                if (len == 1 || (len == 2 && s[1] == '.')) continue;
                 if (!o.NoIgnore)
                 {
                     if (s.SequenceEqual(".gitignore"u8)) gi = true;
@@ -157,8 +156,9 @@ sealed unsafe class Walker(Options o, Pattern? pat, Sink sink)
             if (type != Native.DT_DIR && type != Native.DT_REG) continue;
             if (w.Names.Length - n < len + 2) Array.Resize(ref w.Names, w.Names.Length * 2);
             w.Names[n++] = (byte)type;
-            new ReadOnlySpan<byte>(nm, len + 1).CopyTo(w.Names.AsSpan(n));
-            n += len + 1;
+            s.CopyTo(w.Names.AsSpan(n));
+            n += len;
+            w.Names[n++] = 0;
         }
         var frame = x.Ignore;
         if (rg | ig | gi | git) frame = IgnoreFrame.Load(frame, x.Abs, rg, ig, gi, git);
