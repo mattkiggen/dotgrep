@@ -170,7 +170,7 @@ Reproduce with `bench/setup.sh`, then `bench/bench.py`. The setup script needs m
 
 ## Tests
 
-`tests/compare.py [source-tree]` runs about 3,700 flag and pattern combinations through both tools and compares output and exit codes. GitHub Actions runs it on macOS and on both Linux architectures.
+`tests/compare.py [source-tree]` runs about 3,700 flag and pattern combinations through both tools and compares output and exit codes. GitHub Actions runs it on Linux (x64 and ARM64); on macOS, run it locally with `make test`.
 
 ## Not supported
 
