@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Differential test: cgrep must print what ripgrep prints (order of files aside) and exit with the same code.
+"""Differential test: dotgrep must print what ripgrep prints (order of files aside) and exit with the same code.
 
 usage: tests/compare.py [real-source-tree]"""
 import itertools, os, random, subprocess, sys, tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
-CG = os.path.join(HERE, "..", "dist", "cg")
+CG = os.path.join(HERE, "..", "dist", "dg")
 
 def write(root, name, data):
     p = os.path.join(root, name); os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -59,7 +59,7 @@ def check(args):
     ctx = any(x[:2] in ("-A", "-B", "-C") for x in a)
     same = r[0] == c[0] and (r[1] == c[1] if ordered else canon(r[1], ctx) == canon(c[1], ctx))
     # ripgrep's cut-off inside binary files depends on which files a thread searched before, so its output can vary.
-    # Only rg is re-run: any instability in cgrep must still show up as a failure.
+    # Only rg is re-run: any instability in dotgrep must still show up as a failure.
     for _ in range(0 if same else 40):
         r2 = run(["rg", "--no-config"] + a, cwd, stdin)
         if r2 != r and r2[0] == c[0] and (r2[1] == c[1] if ordered else canon(r2[1], ctx) == canon(c[1], ctx)): return None
@@ -67,7 +67,7 @@ def check(args):
     A, B = r[1].split(b"\n"), c[1].split(b"\n")
     if not ordered: sa, sb = Counter(A), Counter(B); A, B = list((sa - sb).elements()), list((sb - sa).elements())
     else: A, B = next((([x], [y]) for x, y in itertools.zip_longest(A, B) if x != y), ([], []))
-    return f"{a} (exit rg={r[0]} cg={c[0]})\n    rg: {[x[:140] for x in A[:2] if x is not None]}\n    cg: {[x[:140] for x in B[:2] if x is not None]}"
+    return f"{a} (exit rg={r[0]} dg={c[0]})\n    rg: {[x[:140] for x in A[:2] if x is not None]}\n    dg: {[x[:140] for x in B[:2] if x is not None]}"
 
 def main():
     with tempfile.TemporaryDirectory() as t:

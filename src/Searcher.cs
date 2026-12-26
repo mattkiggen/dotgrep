@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
-namespace CGrep;
+namespace DotGrep;
 
 sealed class OutBuf
 {

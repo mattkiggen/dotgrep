@@ -1,4 +1,4 @@
-namespace CGrep;
+namespace DotGrep;
 
 /// The immutable compiled pattern, shared by all threads.
 sealed class Pattern

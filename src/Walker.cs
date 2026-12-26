@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
-namespace CGrep;
+namespace DotGrep;
 
 /// An open directory shared by the batches of files found in it.
 sealed unsafe class DirHandle(void* dir, int fd, byte[] abs)

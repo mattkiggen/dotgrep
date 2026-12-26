@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 [assembly: DisableRuntimeMarshalling]
-namespace CGrep;
+namespace DotGrep;
 
 /// Thin libc bindings (macOS arm64 struct layouts). All blittable, so calls are direct.
 static unsafe class Native
@@ -93,7 +93,7 @@ static unsafe class Native
     }
 
     public static void Error(string msg) =>
-        WriteAll(2, System.Text.Encoding.UTF8.GetBytes("cg: " + msg + "\n"));
+        WriteAll(2, System.Text.Encoding.UTF8.GetBytes("dg: " + msg + "\n"));
 
     public static void RaiseFdLimit()
     {

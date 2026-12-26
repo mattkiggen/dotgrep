@@ -2,8 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <RootNamespace>CGrep</RootNamespace>
-    <AssemblyName>cg</AssemblyName>
+    <RootNamespace>DotGrep</RootNamespace>
+    <AssemblyName>dg</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

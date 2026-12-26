@@ -1,5 +1,5 @@
 using System.Text;
-namespace CGrep;
+namespace DotGrep;
 
 sealed class UsageError(string m) : Exception(m);
 enum Mode { Lines, Count, FilesWith, FilesWithout, Files, Quiet }
@@ -18,9 +18,9 @@ sealed class Options
     bool hasPattern;
 
     public const string Help = """
-        cg: recursive, .gitignore-aware regex search (a ripgrep alternative in C#)
+        dg: recursive, .gitignore-aware regex search (a ripgrep alternative in C#)
 
-        USAGE: cg [OPTIONS] PATTERN [PATH...]
+        USAGE: dg [OPTIONS] PATTERN [PATH...]
 
         MATCHING
           -e, --regexp PATTERN     Pattern to search for (repeatable)
@@ -162,7 +162,7 @@ sealed class Options
             case "max-depth": MaxDepth = Int(); break;
             case "threads": Threads = Int(); break;
             case "help": Native.WriteAll(1, Encoding.UTF8.GetBytes(Help)); Native._exit(0); break;
-            case "version": Native.WriteAll(1, "cg 0.1.0\n"u8); Native._exit(0); break;
+            case "version": Native.WriteAll(1, "dg 0.1.0\n"u8); Native._exit(0); break;
             default: throw new UsageError($"unrecognized flag --{name}");
         }
     }

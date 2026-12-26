@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-namespace CGrep;
+namespace DotGrep;
 
 static class Glob
 {

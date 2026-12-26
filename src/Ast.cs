@@ -1,4 +1,4 @@
-namespace CGrep;
+namespace DotGrep;
 
 enum Look : byte { StartLine, EndLine, WordB, NotWordB, StartHalf, EndHalf, StartWord, EndWord }
 

@@ -1,30 +1,30 @@
-# cgrep
+# dotgrep
 
 > **This is an experiment.** It exists to test two things: the performance of .NET 11 Native AOT, and agentic engineering with Claude Opus 5.6, which wrote the code, tests and benchmarks. It is not a maintained replacement for ripgrep.
 
 A ripgrep-style recursive search tool in C#, compiled to a 1.5 MB native binary with .NET 11 Native AOT. macOS on Apple silicon only.
 
-The command is `cg`. Building needs the .NET 11 SDK and the Xcode command line tools.
+The command is `dg`. Building needs the .NET 11 SDK and the Xcode command line tools.
 
 ```bash
 make install
 ```
 
 ```bash
-cg -n 'pattern' [path...]
+dg -n 'pattern' [path...]
 ```
 
-`make install` builds and copies the binary to `~/.local/bin`, which must be on your `PATH`. Use `make install PREFIX=/some/dir` for another location, and `make uninstall` (with the same `PREFIX`) to remove it. `make` alone builds `dist/cg`, and `make test` and `make bench` run the comparisons with ripgrep.
+`make install` builds and copies the binary to `~/.local/bin`, which must be on your `PATH`. Use `make install PREFIX=/some/dir` for another location, and `make uninstall` (with the same `PREFIX`) to remove it. `make` alone builds `dist/dg`, and `make test` and `make bench` run the comparisons with ripgrep.
 
-`cg --help` lists the flags, which use ripgrep's names and meanings.
+`dg --help` lists the flags, which use ripgrep's names and meanings.
 
 ## Benchmarks
 
 Apple M5 (4 performance + 6 efficiency cores), ripgrep 16.0.0, warm file cache, median of 7 alternating runs, output to a file.
 "tree" is a copy of the macOS SDK (about 33,500 files, 986 MB); "1GB" is one text file made from it.
-Speedup above 1 means cgrep is faster.
+Speedup above 1 means dotgrep is faster.
 
-| Case | rg ms | cgrep ms | Speedup | rg CPU ms | cgrep CPU ms |
+| Case | rg ms | dotgrep ms | Speedup | rg CPU ms | dotgrep CPU ms |
 |---|---:|---:|---:|---:|---:|
 | startup: 1 tiny file | 3.9 | 4.2 | 0.94x | 3 | 3 |
 | tree: literal, few hits | 474.6 | 389.3 | 1.22x | 3899 | 1504 |
@@ -58,10 +58,10 @@ Speedup above 1 means cgrep is faster.
 
 How to read these:
 
-- **Large single files** gain most because cgrep splits one file across all cores; ripgrep uses one thread per file. That costs more total CPU in most cases. The "1 thread" rows compare the engines alone.
-- **Trees** are dominated by the kernel opening files. cgrep defaults to 4 walkers here because more only added contention, while ripgrep used 10. With `rg -j4` the gap shrinks to about 6-8%.
+- **Large single files** gain most because dotgrep splits one file across all cores; ripgrep uses one thread per file. That costs more total CPU in most cases. The "1 thread" rows compare the engines alone.
+- **Trees** are dominated by the kernel opening files. dotgrep defaults to 4 walkers here because more only added contention, while ripgrep used 10. With `rg -j4` the gap shrinks to about 6-8%.
 - The runs were made inside a macOS sandbox, which adds cost to every file open for both tools. Tree timings outside it will differ.
-- cgrep uses more memory: roughly 60-90 MB against 15-25 MB on trees.
+- dotgrep uses more memory: roughly 60-90 MB against 15-25 MB on trees.
 
 Reproduce with `bench/setup.sh`, then `bench/bench.py`.
 

@@ -1,4 +1,4 @@
-namespace CGrep;
+namespace DotGrep;
 
 /// Recursive-descent parser for the Rust-regex dialect ripgrep uses (minus captures, which are parsed but not tracked).
 sealed class Parser

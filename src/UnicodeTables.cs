@@ -1,4 +1,4 @@
-namespace CGrep;
+namespace DotGrep;
 
 /// Generated from Unicode 16.0.0 data: flattened lo,hi pairs.
 static class UnicodeTables

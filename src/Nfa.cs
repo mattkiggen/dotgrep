@@ -1,5 +1,5 @@
 using System.Text;
-namespace CGrep;
+namespace DotGrep;
 
 enum K : byte { Ranges, Split, Look, Match }
 struct Trans { public byte Lo, Hi; public int Next; }

@@ -1,6 +1,6 @@
 PREFIX ?= $(HOME)/.local
 BINDIR := $(PREFIX)/bin
-BIN    := dist/cg
+BIN    := dist/dg
 
 .PHONY: all build install uninstall test bench clean
 
@@ -11,13 +11,13 @@ build:
 
 install: build
 	mkdir -p "$(BINDIR)"
-	install -m 755 $(BIN) "$(BINDIR)/cg"
-	@echo "Installed $(BINDIR)/cg"
+	install -m 755 $(BIN) "$(BINDIR)/dg"
+	@echo "Installed $(BINDIR)/dg"
 	@case ":$$PATH:" in *":$(BINDIR):"*) ;; *) echo "Note: $(BINDIR) is not on your PATH" ;; esac
 
 uninstall:
-	rm -f "$(BINDIR)/cg"
-	@echo "Removed $(BINDIR)/cg"
+	rm -f "$(BINDIR)/dg"
+	@echo "Removed $(BINDIR)/dg"
 
 test: build
 	python3 tests/compare.py

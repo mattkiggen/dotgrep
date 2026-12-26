@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using CGrep;
+using DotGrep;
 
 Options o;
 Pattern? pat = null;

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Text;
-namespace CGrep;
+namespace DotGrep;
 
 /// Finds a small set of literals, one of which must appear in any matching line.
 sealed class LiteralPlan

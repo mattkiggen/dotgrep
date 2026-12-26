@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-namespace CGrep;
+namespace DotGrep;
 
 /// Lazily determinised automaton. A match is reported on the transition *after* its last byte, which lets
 /// look-arounds ($, \b) see one byte ahead; every buffer ends in '\n', so that byte always exists.
