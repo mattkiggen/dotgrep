@@ -117,6 +117,9 @@ def main():
             jobs.append((t, ["--json", "-e", p], open(f"{t}/crlf.txt", "rb").read(), True))
         for a in (["foo", "big.txt.split"], ["-m1", "foo", "bin/late.bin"], ["-m1", "foo", "bin/early.bin"], ["-m0", "foo"], ["-c", "foo"], ["-q", "foo", "nope.txt", "nonl.txt"], ["foo", "nope.txt"], ["--no-json", "foo"], ["--files"], ["-o", "foo"], ["--color=always", "--heading", "foo"]):
             jobs.append((t, ["--json"] + a, None, False))
+        # Enough DFA states to overflow the cache in the middle of a four-stream block.
+        ab = "".join("".join(r.choice("ab") for _ in range(80)) + "\n" for _ in range(40000)).encode() + b"a" * 20 + b"c\n"
+        for p in ("a[ab]{19}c", "a[ab]{22}c", "a[ab]{19}b{12}"): jobs.append((t, ["-n", p], ab, True))
         # Files big enough to be split across threads: a byte order mark, NULs, and each way a file can end.
         write(large, "plain", big); write(large, "open", b"\xef\xbb\xbf" + big + b"foo x bar")
         nuls = bytearray(big + b"foo x bar\0")

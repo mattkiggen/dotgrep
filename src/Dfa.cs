@@ -144,12 +144,28 @@ sealed unsafe class Dfa
             if (p >= end) return null;
             if ((n = t[s + c[*p]]) >= 0) { s = n; p++; continue; }
         special:
-            if (n == Unknown) { n = Compute(ref s, *p); t = trans; }
+            if (n == Unknown) { int x = s; n = Compute(ref x, *p); t = trans; }    // a copy, so that s can stay in a register
             if (n >= 0) { s = n; p++; continue; }
             if (n == Quit) { quit = true; return p; }
             if (n == Dead) return null;
             return p;
         }
+    }
+
+    /// Slow path of NoneMatch4: advances each state by one byte, computing missing transitions. False if a stream
+    /// may match or the cache was flushed. Kept out of line so that the loop has enough registers.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool Step4(ref int s0, ref int s1, ref int s2, ref int s3, byte a, byte b, byte c, byte d)
+    {
+        int f = flushes;
+        int n0 = trans[s0 + cls[a]], n1 = trans[s1 + cls[b]], n2 = trans[s2 + cls[c]], n3 = trans[s3 + cls[d]];
+        if (n0 == Unknown) n0 = Compute(ref s0, a);
+        if (n1 == Unknown) { if (f != flushes) return false; n1 = Compute(ref s1, b); }   // a flush makes s1 meaningless
+        if (n2 == Unknown) { if (f != flushes) return false; n2 = Compute(ref s2, c); }
+        if (n3 == Unknown) { if (f != flushes) return false; n3 = Compute(ref s3, d); }
+        if (f != flushes || (n0 | n1 | n2 | n3) < 0) return false;
+        s0 = n0; s1 = n1; s2 = n2; s3 = n3;
+        return true;
     }
 
     /// Runs over several independent streams at once. A table-driven DFA is limited by load latency, not
@@ -164,12 +180,10 @@ sealed unsafe class Dfa
             int n0 = t[s0 + c[a[i]]], n1 = t[s1 + c[b[i]]], n2 = t[s2 + c[c4[i]]], n3 = t[s3 + c[d[i]]];
             if ((n0 | n1 | n2 | n3) < 0)
             {
-                int f = flushes;
-                if (n0 == Unknown) n0 = Compute(ref s0, a[i]);
-                if (n1 == Unknown) n1 = Compute(ref s1, b[i]);
-                if (n2 == Unknown) n2 = Compute(ref s2, c4[i]);
-                if (n3 == Unknown) n3 = Compute(ref s3, d[i]);
-                if (f != flushes || (n0 | n1 | n2 | n3) < 0) return false;
+                // Copies, because taking the address of s0..s3 would force them out of registers for the whole loop.
+                int x0 = s0, x1 = s1, x2 = s2, x3 = s3;
+                if (!Step4(ref x0, ref x1, ref x2, ref x3, a[i], b[i], c4[i], d[i])) return false;
+                n0 = x0; n1 = x1; n2 = x2; n3 = x3;
                 t = trans;
             }
             s0 = n0; s1 = n1; s2 = n2; s3 = n3;
